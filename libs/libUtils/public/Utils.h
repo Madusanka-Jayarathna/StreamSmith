@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -34,6 +35,10 @@ public:
     static std::string quoteShellArgument(const std::string& argument);
     static std::string formatBytes(int64_t bytes);
     static std::pair<int, std::string> executeCommand(const std::string& command, bool verbose=false);
+    static std::pair<int, std::string> executeCommandStreaming(
+        const std::string& command,
+        const std::function<void(const std::string& line)>& onLine,
+        bool includeStderr = false);
     static bool analyzePath(const std::string& path);
     static bool analyzeFile(const std::string& path);
 };

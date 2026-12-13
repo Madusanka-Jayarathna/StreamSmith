@@ -1,0 +1,76 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Theme } from "../Theme.slint";
+
+export component FeatureCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> badge;
+    in property <color> accent: Theme.accent-blue;
+    callback clicked();
+
+    background: touch.has-hover ? Theme.bg-card-hover : Theme.bg-card;
+    border-radius: 14px;
+    border-width: 1.5px;
+    border-color: touch.has-hover ? accent : Theme.border-subtle;
+    animate background { duration: 140ms; }
+    animate border-color { duration: 140ms; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: space-between;
+
+        VerticalLayout {
+            spacing: 10px;
+
+            Rectangle {
+                height: 26px;
+                width: badge-text.preferred-width + 20px;
+                border-radius: 13px;
+                background: accent.transparentize(82%);
+                border-width: 1px;
+                border-color: accent.transparentize(50%);
+
+                badge-text := Text {
+                    text: root.badge;
+                    color: accent;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: 22px;
+                font-weight: 700;
+            }
+
+            Text {
+                text: root.subtitle;
+                color: Theme.text-secondary;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            Text {
+                text: "Open →";
+                color: touch.has-hover ? accent : Theme.text-muted;
+                font-size: 13px;
+                font-weight: 600;
+            }
+        }
+    }
+}

@@ -168,21 +168,39 @@ Utils::isNumeric(const std::string& inStr, int& val) {
     }
 }
 
-std::pair<int, std::string> 
-Utils::executeCommand(const std::string& command, bool verbose) {
+std::pair<int, std::string>
+Utils::executeCommandStreaming(
+    const std::string& command,
+    const std::function<void(const std::string& line)>& onLine,
+    bool includeStderr) {
+    const std::string effectiveCmd = includeStderr ? (command + " 2>&1") : command;
     std::string output;
+    std::string pendingLine;
     char buffer[256];
 
-    FILE* pipe = POPEN(command.c_str(), "r");
+    FILE* pipe = POPEN(effectiveCmd.c_str(), "r");
     if (!pipe) {
         return {-1, ""};
     }
 
     while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
-        if(verbose) {
-            std::cout << buffer << std::flush;
-        }
         output += buffer;
+        if (onLine) {
+            for (const char* p = buffer; *p != '\0'; ++p) {
+                if (*p == '\n' || *p == '\r') {
+                    if (!pendingLine.empty()) {
+                        onLine(pendingLine);
+                        pendingLine.clear();
+                    }
+                } else {
+                    pendingLine += *p;
+                }
+            }
+        }
+    }
+
+    if (onLine && !pendingLine.empty()) {
+        onLine(pendingLine);
     }
 
     int rawStatus = PCLOSE(pipe);
@@ -192,6 +210,16 @@ Utils::executeCommand(const std::string& command, bool verbose) {
     int exitCode = (rawStatus == -1) ? -1 : (WIFEXITED(rawStatus) ? WEXITSTATUS(rawStatus) : -1);
 #endif
     return {exitCode, output};
+}
+
+std::pair<int, std::string> 
+Utils::executeCommand(const std::string& command, bool verbose) {
+    return executeCommandStreaming(
+        command,
+        verbose ? [](const std::string& line) {
+            std::cout << line << '\n' << std::flush;
+        } : std::function<void(const std::string&)>{},
+        false);
 }
 
 bool 

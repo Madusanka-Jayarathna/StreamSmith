@@ -53,7 +53,7 @@ file(GLOB_RECURSE LIBS_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.hpp"
 )
 
-add_library(libs ${LIBS_SOURCES})
+add_library(libs STATIC ${LIBS_SOURCES})
 
 target_include_directories(libs PUBLIC
     libMain/public

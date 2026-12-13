@@ -1,0 +1,56 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Button } from "std-widgets.slint";
+import { Theme } from "../Theme.slint";
+
+export component ConverterView inherits VerticalLayout {
+    callback back-clicked();
+
+    spacing: 20px;
+    vertical-stretch: 1;
+
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+
+        Button {
+            text: "← Back";
+            clicked => { root.back-clicked(); }
+        }
+
+        Text {
+            text: "Media Converter";
+            color: Theme.text-primary;
+            font-size: 22px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+        vertical-stretch: 1;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: "Converter Page (Coming in Step 3)";
+                color: Theme.accent-green;
+                font-size: 18px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Next: wire ConverterCore with media inspection, codec/container filters, and FFmpeg progress.";
+                color: Theme.text-secondary;
+                font-size: 13px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

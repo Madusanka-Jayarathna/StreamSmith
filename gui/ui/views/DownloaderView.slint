@@ -1,0 +1,285 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Button, ComboBox, LineEdit, ProgressIndicator } from "std-widgets.slint";
+import { Theme } from "../Theme.slint";
+
+export global DownloaderBridge {
+    in-out property <string> url: "";
+    in-out property <string> download-dir: "";
+    in-out property <[string]> mode-options: ["Highest Quality", "Video Only", "Audio Only", "Custom"];
+    in-out property <int> selected-mode: 0;
+    in-out property <[string]> video-options: ["Analyze URL first"];
+    in-out property <int> selected-video: 0;
+    in-out property <[string]> audio-options: ["Analyze URL first"];
+    in-out property <int> selected-audio: 0;
+
+    in-out property <bool> has-analyzed: false;
+    in-out property <bool> has-video-formats: false;
+    in-out property <bool> has-audio-formats: false;
+    in-out property <bool> is-busy: false;
+    in-out property <bool> is-indeterminate: false;
+    in-out property <float> progress: 0.0;
+
+    in-out property <string> media-title: "";
+    in-out property <string> estimated-size: "--";
+    in-out property <string> status-text: "Status: Ready";
+    // 0 = neutral, 1 = info, 2 = success, 3 = error
+    in-out property <int> status-kind: 0;
+    in-out property <string> detail-log: "";
+
+    callback analyze-requested();
+    callback browse-dir-requested();
+    callback selection-changed();
+    callback download-requested();
+}
+
+export component DownloaderView inherits VerticalLayout {
+    callback back-clicked();
+
+    spacing: 14px;
+    vertical-stretch: 1;
+
+    // Top Navigation Bar
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+
+        Button {
+            text: "← Back";
+            enabled: !DownloaderBridge.is-busy;
+            clicked => { root.back-clicked(); }
+        }
+
+        Text {
+            text: "Media Downloader";
+            color: Theme.text-primary;
+            font-size: 22px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    // URL Input Card
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 10px;
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Paste video URL (https://...)";
+                    text <=> DownloaderBridge.url;
+                    enabled: !DownloaderBridge.is-busy;
+                    accepted => {
+                        if (!DownloaderBridge.is-busy) {
+                            DownloaderBridge.analyze-requested();
+                        }
+                    }
+                }
+
+                Button {
+                    text: "Analyze";
+                    primary: true;
+                    min-width: 110px;
+                    enabled: !DownloaderBridge.is-busy;
+                    clicked => { DownloaderBridge.analyze-requested(); }
+                }
+            }
+
+            if DownloaderBridge.media-title != "": Text {
+                text: "Title: " + DownloaderBridge.media-title;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+    }
+
+    // Mode & Stream Selection Card
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "Download Mode";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                    min-width: 120px;
+                    vertical-alignment: center;
+                }
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: DownloaderBridge.mode-options;
+                    current-index <=> DownloaderBridge.selected-mode;
+                    enabled: !DownloaderBridge.is-busy;
+                    selected => { DownloaderBridge.selection-changed(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "Video Stream";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                    min-width: 120px;
+                    vertical-alignment: center;
+                }
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: DownloaderBridge.video-options;
+                    current-index <=> DownloaderBridge.selected-video;
+                    enabled: !DownloaderBridge.is-busy && DownloaderBridge.has-analyzed && DownloaderBridge.has-video-formats && (DownloaderBridge.selected-mode == 1 || DownloaderBridge.selected-mode == 3);
+                    selected => { DownloaderBridge.selection-changed(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "Audio Stream";
+                    color: Theme.text-primary;
+                    font-size: 13px;
+                    font-weight: 600;
+                    min-width: 120px;
+                    vertical-alignment: center;
+                }
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: DownloaderBridge.audio-options;
+                    current-index <=> DownloaderBridge.selected-audio;
+                    enabled: !DownloaderBridge.is-busy && DownloaderBridge.has-analyzed && DownloaderBridge.has-audio-formats && (DownloaderBridge.selected-mode == 2 || DownloaderBridge.selected-mode == 3);
+                    selected => { DownloaderBridge.selection-changed(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "Approx. Size";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    font-weight: 600;
+                    min-width: 120px;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: DownloaderBridge.estimated-size;
+                    color: Theme.accent-blue;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // Output Folder Card
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+
+        HorizontalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            Text {
+                text: "Save To";
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 600;
+                min-width: 65px;
+                vertical-alignment: center;
+            }
+
+            LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "Select download directory...";
+                text <=> DownloaderBridge.download-dir;
+                enabled: !DownloaderBridge.is-busy;
+            }
+
+            Button {
+                text: "Browse...";
+                min-width: 100px;
+                enabled: !DownloaderBridge.is-busy;
+                clicked => { DownloaderBridge.browse-dir-requested(); }
+            }
+        }
+    }
+
+    // Progress, Status & Download Action
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+        vertical-stretch: 1;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 8px;
+
+                ProgressIndicator {
+                    height: 6px;
+                    progress: DownloaderBridge.progress;
+                    indeterminate: DownloaderBridge.is-indeterminate;
+                }
+
+                Text {
+                    text: DownloaderBridge.status-text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: DownloaderBridge.status-kind == 3 ? Theme.status-error :
+                           DownloaderBridge.status-kind == 2 ? Theme.status-success :
+                           DownloaderBridge.status-kind == 1 ? Theme.status-info : Theme.text-secondary;
+                    overflow: elide;
+                }
+
+                if DownloaderBridge.detail-log != "": Text {
+                    text: DownloaderBridge.detail-log;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    overflow: elide;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: DownloaderBridge.is-busy ? "Working..." : "Download";
+                    primary: true;
+                    min-width: 160px;
+                    min-height: 36px;
+                    enabled: !DownloaderBridge.is-busy;
+                    clicked => { DownloaderBridge.download-requested(); }
+                }
+            }
+        }
+    }
+}

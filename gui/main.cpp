@@ -1,0 +1,15 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+#include "MainWindow.h"
+#include "gui/controllers/DownloaderController.h"
+#include "libUtils/public/Utils.h"
+
+int
+main(int argc, char* argv[]) {
+    Utils::setupBundledPath(argc > 0 ? argv[0] : nullptr);
+    auto main_window = MainWindow::create();
+    DownloaderController downloader_controller(main_window);
+    main_window->run();
+    return 0;
+}

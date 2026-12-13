@@ -1,0 +1,43 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Palette } from "std-widgets.slint";
+import { Theme } from "Theme.slint";
+import { HomeView } from "views/HomeView.slint";
+import { DownloaderView, DownloaderBridge } from "views/DownloaderView.slint";
+import { ConverterView } from "views/ConverterView.slint";
+
+export { DownloaderBridge }
+
+export component MainWindow inherits Window {
+    title: "StreamSmith — Media Downloader & Converter";
+    preferred-width: 820px;
+    preferred-height: 620px;
+    min-width: 720px;
+    min-height: 540px;
+    background: Theme.bg-window;
+
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
+
+    // 0 = Home, 1 = Downloader, 2 = Converter (Step 3)
+    in-out property <int> active-page: 0;
+
+    VerticalLayout {
+        padding: 24px;
+
+        if active-page == 0: HomeView {
+            open-downloader => { root.active-page = 1; }
+            open-converter => { root.active-page = 2; }
+        }
+
+        if active-page == 1: DownloaderView {
+            back-clicked => { root.active-page = 0; }
+        }
+
+        if active-page == 2: ConverterView {
+            back-clicked => { root.active-page = 0; }
+        }
+    }
+}

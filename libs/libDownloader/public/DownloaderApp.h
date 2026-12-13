@@ -4,29 +4,15 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <map>
 #include <string>
 
+#include "libDownloader/public/DownloaderCore.h"
+
 class DownloaderApp{
 public:
-    enum class DownloadMode {
-        HighestQuality,
-        VideoOnly,
-        AudioOnly,
-        CustomCombine
-    };
-
-    struct StreamInfo {
-        std::string     formatID;
-        std::string     extension;
-        std::string     resolutionOrBitRate;
-        int             height{0};
-        int             bitRate{0};
-        int64_t         sizeBytes{0};
-
-        std::string getSize() const;
-    }; 
+    using DownloadMode = DownloaderCore::DownloadMode;
+    using StreamInfo = DownloaderCore::StreamInfo;
 
 public:
     DownloaderApp();
@@ -43,7 +29,6 @@ private:
     bool DownloadMedia(DownloaderApp::DownloadMode mode, const int& videoId = -1, const int& audioId = -1);
 
 private:
-    size_t                                  _uniqueID;
     bool                                    _useImpersonate;
     std::string                             _url;
     std::string                             _downloadPath; 

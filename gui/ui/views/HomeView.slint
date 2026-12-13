@@ -1,0 +1,81 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Theme } from "../Theme.slint";
+import { FeatureCard } from "../components/FeatureCard.slint";
+
+export component HomeView inherits VerticalLayout {
+    callback open-downloader();
+    callback open-converter();
+
+    spacing: 28px;
+    vertical-stretch: 1;
+
+    // Header Banner
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+        height: 110px;
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 6px;
+            alignment: center;
+
+            Text {
+                text: "StreamSmith";
+                color: Theme.text-primary;
+                font-size: 28px;
+                font-weight: 800;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "Download online media & convert local video/audio with fine-grained controls";
+                color: Theme.text-secondary;
+                font-size: 13px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Product Selection Cards
+    HorizontalLayout {
+        spacing: 20px;
+        vertical-stretch: 1;
+
+        FeatureCard {
+            horizontal-stretch: 1;
+            badge: "YT-DLP";
+            title: "Downloader";
+            subtitle: "Analyze URLs and download highest quality, video-only, MP3 audio, or custom stream combinations.";
+            clicked => { root.open-downloader(); }
+        }
+
+        FeatureCard {
+            horizontal-stretch: 1;
+            badge: "FFMPEG";
+            title: "Converter";
+            subtitle: "Inspect local media containers and transcode to MKV, MP4, MP3, AAC, or M4A with codec & CRF controls.";
+            accent: Theme.accent-green;
+            clicked => { root.open-converter(); }
+        }
+    }
+
+    // Footer
+    HorizontalLayout {
+        alignment: space-between;
+        Text {
+            text: "StreamSmith C++ / Slint";
+            color: Theme.text-muted;
+            font-size: 12px;
+        }
+        Text {
+            text: "Select a tool to continue";
+            color: Theme.text-muted;
+            font-size: 12px;
+        }
+    }
+}
