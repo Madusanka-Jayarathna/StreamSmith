@@ -1,14 +1,8 @@
 // Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
 // Use of this source code is governed by the MIT license.
 
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
 #include <iostream>
 #include <string>
-#include <unordered_map>
-#include <utility>
-#include <vector>
 
 #include "libMain/public/MainApp.h"
 #include "libDownloader/public/DownloaderApp.h"
@@ -17,18 +11,22 @@
 
 void
 MainApp::run(){
-    showProductTitle();
-    int product = selectedProduct();
+    while (true) {
+        showProductTitle();
+        int product = selectedProduct();
 
-    if(product == 1) {
-        DownloaderApp downloader;
-        downloader.run();
-    } else if (product == 2) {
-        ConverterApp converter;
-        converter.run();
+        if (product == 1) {
+            DownloaderApp downloader;
+            downloader.run();
+        } else if (product == 2) {
+            ConverterApp converter;
+            converter.run();
+        } else if (product == 0) {
+            continue;
+        } else if (product == -1) {
+            break;
+        }
     }
-    
-    return;
 }
 
 void
@@ -48,16 +46,11 @@ MainApp::selectedProduct(){
     
     const std::string msg = "Select Product: ";
     int product = -1;
-    bool success = Utils::isNumeric(Utils::getUserInput(msg), product);
-    bool valid = false;
-    while(!valid) {
-        if(!success || (success && product > 2)) {
-            std::cout << "ERROR     : Invalid product Selected. Please re-enter\n\n";
-            success = Utils::isNumeric(Utils::getUserInput(msg), product);
-            continue;
+    while (true) {
+        if (Utils::isNumeric(Utils::getUserInput(msg), product) &&
+            (product == -1 || product == 0 || product == 1 || product == 2)) {
+            return product;
         }
-        valid = true;
+        std::cout << "ERROR     : Invalid product selected. Please re-enter\n\n";
     }
-    
-    return product;
 }

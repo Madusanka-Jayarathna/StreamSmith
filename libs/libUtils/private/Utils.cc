@@ -13,12 +13,15 @@
     #include <windows.h>
 #elif defined(__APPLE__)
     #include <mach-o/dyld.h>
+    #include <sys/wait.h>
     #include <unistd.h>
     #include <climits>
 #elif defined(__linux__)
+    #include <sys/wait.h>
     #include <unistd.h>
     #include <climits>
 #else
+    #include <sys/wait.h>
     #include <unistd.h>
 #endif
 
@@ -79,8 +82,14 @@ Utils::getUserInput(const std::string& msg, bool hasDefault){
     bool success = false;
     
     while(!success) {
-        std::cout << msg;
-        std::getline(std::cin, rawInput);
+        std::cout << msg << std::flush;
+        if (!std::getline(std::cin, rawInput)) {
+            throw InputEofException();
+        }
+        // Strip trailing CR if stdin uses CRLF
+        if (!rawInput.empty() && rawInput.back() == '\r') {
+            rawInput.pop_back();
+        }
         if(!rawInput.empty()){
             success = true;
         } else if (hasDefault) {
@@ -88,6 +97,50 @@ Utils::getUserInput(const std::string& msg, bool hasDefault){
         }
     }
     return rawInput;
+}
+
+std::string
+Utils::quoteShellArgument(const std::string& argument) {
+#if defined(_WIN32)
+    std::string quoted = "\"";
+    for (char character : argument) {
+        if (character == '"') {
+            quoted += "\\\"";
+        } else {
+            quoted += character;
+        }
+    }
+    quoted += "\"";
+    return quoted;
+#else
+    std::string quoted = "'";
+    for (char character : argument) {
+        if (character == '\'') {
+            quoted += "'\\''";
+        } else {
+            quoted += character;
+        }
+    }
+    quoted += "'";
+    return quoted;
+#endif
+}
+
+std::string
+Utils::formatBytes(int64_t bytes) {
+    if (bytes <= 0) {
+        return "unknown size";
+    }
+    const char* units[] = {"B", "KB", "MB", "GB", "TB"};
+    double size = static_cast<double>(bytes);
+    int i = 0;
+    while (size >= 1024.0 && i < 4) {
+        size /= 1024.0;
+        i++;
+    }
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.2f %s", size, units[i]);
+    return std::string(buffer);
 }
 
 bool
@@ -127,12 +180,17 @@ Utils::executeCommand(const std::string& command, bool verbose) {
 
     while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
         if(verbose) {
-            std::cout << buffer;
+            std::cout << buffer << std::flush;
         }
         output += buffer;
     }
 
-    int exitCode = PCLOSE(pipe);
+    int rawStatus = PCLOSE(pipe);
+#if defined(_WIN32)
+    int exitCode = rawStatus;
+#else
+    int exitCode = (rawStatus == -1) ? -1 : (WIFEXITED(rawStatus) ? WEXITSTATUS(rawStatus) : -1);
+#endif
     return {exitCode, output};
 }
 

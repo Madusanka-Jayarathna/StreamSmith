@@ -16,7 +16,7 @@ jobs:
       - name: Install Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ libavformat-dev libavcodec-dev libavutil-dev xz-utils curl
+          sudo apt-get install -y cmake g++ libavformat-dev libavcodec-dev libavutil-dev xz-utils curl patchelf
 
       - name: Configure and Build
         run: |
@@ -25,8 +25,21 @@ jobs:
 
       - name: Bundle Binaries
         run: |
-          mkdir -p dist
+          mkdir -p dist/lib
           cp build/main/streamsmith dist/streamsmith
+
+          # Bundle FFmpeg shared libraries and non-core dependencies for standalone execution
+          ldd build/main/streamsmith | awk '/=> \// {print $3}' | while read -r lib; do
+            base=$(basename "$lib")
+            case "$base" in
+              libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|libstdc++.so*|libgcc_s.so*|ld-linux*) ;;
+              *) cp -L "$lib" "dist/lib/$base" ;;
+            esac
+          done
+          patchelf --set-rpath '$ORIGIN/lib' dist/streamsmith
+          for so in dist/lib/*.so*; do
+            [ -f "$so" ] && patchelf --set-rpath '$ORIGIN' "$so" || true
+          done
 
           # Download standalone yt-dlp
           curl -L -o dist/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
@@ -64,7 +77,7 @@ jobs:
 
       - name: Bundle Binaries
         run: |
-          mkdir -p dist
+          mkdir -p dist/lib
           cp build/main/streamsmith dist/streamsmith
 
           # Download standalone yt-dlp (macOS universal binary)
@@ -72,8 +85,52 @@ jobs:
           chmod +x dist/yt-dlp
 
           # Copy ffmpeg from Homebrew
-          cp $(which ffmpeg) dist/
+          cp -L $(which ffmpeg) dist/ffmpeg
           chmod +x dist/ffmpeg dist/streamsmith
+
+          # Bundle Homebrew dylibs into dist/lib and rewrite install names
+          bundle_deps() {
+            local queue=("$@")
+            local processed=""
+            local idx=0
+            while [ $idx -lt ${#queue[@]} ]; do
+              local target="${queue[$idx]}"
+              idx=$((idx + 1))
+              case " $processed " in *" $target "*) continue ;; esac
+              processed="$processed $target"
+              local caller_dir
+              caller_dir="$(dirname "$target")"
+              while IFS= read -r dep; do
+                [ -z "$dep" ] && continue
+                case "$dep" in /System/*|/usr/lib/*|@executable_path/*) continue ;; esac
+                local dep_name
+                dep_name="$(basename "$dep")"
+                local bundled="dist/lib/${dep_name}"
+                if [ ! -f "$bundled" ]; then
+                  local src="$dep"
+                  if [[ "$dep" == @rpath/* ]]; then
+                    src="/opt/homebrew/lib/${dep#@rpath/}"
+                    [ -f "$src" ] || src="/usr/local/lib/${dep#@rpath/}"
+                  elif [[ "$dep" == @loader_path/* ]]; then
+                    src="${caller_dir}/${dep#@loader_path/}"
+                  fi
+                  if [ -f "$src" ]; then
+                    cp -L "$src" "$bundled"
+                    chmod 755 "$bundled"
+                    install_name_tool -id "@executable_path/lib/${dep_name}" "$bundled"
+                    queue+=("$bundled")
+                  else
+                    continue
+                  fi
+                fi
+                install_name_tool -change "$dep" "@executable_path/lib/${dep_name}" "$target"
+              done < <(otool -L "$target" | tail -n +2 | awk '{print $1}')
+            done
+          }
+          bundle_deps dist/streamsmith dist/ffmpeg
+          for bin in dist/streamsmith dist/ffmpeg dist/lib/*.dylib; do
+            [ -f "$bin" ] && codesign --force --sign - "$bin" >/dev/null 2>&1 || true
+          done
 
           # Create zip archive
           cd dist && zip -r ../streamsmith-macos.zip . && cd ..

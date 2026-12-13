@@ -3,6 +3,11 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+
 class DownloaderApp{
 public:
     enum class DownloadMode {
@@ -33,16 +38,15 @@ private:
     void getURL();
     void getDownloadPath();
     bool isValidUrlSyntax(const std::string& url);
-    std::pair<int, std::string> executeCommand(const std::string& command);
     bool analyzeURL(const std::string& url);
-    int getUserInput(const std::string& msg) ;
     void startDownload();
     bool DownloadMedia(DownloaderApp::DownloadMode mode, const int& videoId = -1, const int& audioId = -1);
 
 private:
-    size_t                                          _uniqueID;
-    std::string                                     _url;
-    std::string                                     _downloadPath; 
-    std::unordered_map<size_t, StreamInfo>          _videoFormats;
-    std::unordered_map<size_t, StreamInfo>          _audioFormats;
+    size_t                                  _uniqueID;
+    bool                                    _useImpersonate;
+    std::string                             _url;
+    std::string                             _downloadPath; 
+    std::map<size_t, StreamInfo>            _videoFormats;
+    std::map<size_t, StreamInfo>            _audioFormats;
 };

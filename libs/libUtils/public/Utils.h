@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -16,6 +18,11 @@
 
 class Utils{
 public:
+    class InputEofException : public std::runtime_error {
+    public:
+        InputEofException() : std::runtime_error("Input stream closed") {}
+    };
+
     Utils() = delete;
     ~Utils() = delete;
     Utils(const Utils&) = delete;
@@ -24,6 +31,8 @@ public:
     static void setupBundledPath(const char* argv0 = nullptr);
     static const std::string getUserInput(const std::string& msg, bool hasDefault=false);
     static bool isNumeric(const std::string& inStr, int& value);
+    static std::string quoteShellArgument(const std::string& argument);
+    static std::string formatBytes(int64_t bytes);
     static std::pair<int, std::string> executeCommand(const std::string& command, bool verbose=false);
     static bool analyzePath(const std::string& path);
     static bool analyzeFile(const std::string& path);

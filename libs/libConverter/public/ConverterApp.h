@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <cstdint>
+#include <string>
+
 class ConverterApp{
 public:
     struct MediaInfo {
@@ -33,7 +36,7 @@ private:
     void showProductTitle();
     void getFilePath();
     bool analyzeMediaFile();
-    void showMediaInfo(const MediaInfo& info);
+    void showMediaInfo(const MediaInfo& info, bool isTarget = false);
     bool getTargetMediaInfo();
     bool runConversion();
 

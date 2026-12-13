@@ -17,6 +17,7 @@ find_path(FFMPEG_INCLUDE_DIR
         /opt/homebrew/include
         /usr/local/include
         /usr/include
+    REQUIRED
 )
 
 find_library(AVFORMAT_LIBRARY
@@ -56,7 +57,12 @@ add_library(libs ${LIBS_SOURCES})
 
 target_include_directories(libs PUBLIC
     libMain/public
+    libUtils/public
 )
+
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(libs PRIVATE -Wall -Wextra)
+endif()
 
 target_include_directories(libs PRIVATE
     .

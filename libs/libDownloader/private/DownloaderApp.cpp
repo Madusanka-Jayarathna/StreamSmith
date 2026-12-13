@@ -3,39 +3,26 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
+#include <filesystem>
 #include <iostream>
+#include <map>
 #include <string>
-#include <unordered_map>
 #include <utility>
-#include <vector>
 
 #include "libDownloader/public/DownloaderApp.h"
 #include "libUtils/public/Utils.h"
 #include <nlohmann/json.hpp>
-#include <filesystem>
 
 using json = nlohmann::json;
 
 std::string
 DownloaderApp::StreamInfo::getSize() const {
-    if(sizeBytes <= 0) {
-        return "unknown size";
-    }
-    const char* units[] = {"B", "KB", "MB", "GB", "TB"};
-    double size = static_cast<double>(sizeBytes);
-    int i = 0;
-    while (size >= 1024.0 && i < 4) {
-        size /= 1024.0;
-        i++;
-    }
-    char buffer[32];
-    snprintf(buffer, sizeof(buffer), "%.2f %s", size, units[i]);
-    return std::string(buffer);
+    return Utils::formatBytes(sizeBytes);
 }
 
 DownloaderApp::DownloaderApp( void ) :
     _uniqueID(0),
+    _useImpersonate(false),
     _url(""),
     _downloadPath("")
 {
@@ -66,7 +53,7 @@ DownloaderApp::getDownloadPath() {
         if(!success) {
             std::cout << "ERROR     : Invalid Download Path: " << inStr << std::endl << std::endl;
         } else {
-            std::cout << "STATUS    : Donwload Director Selected: " << inStr << std::endl << std::endl;
+            std::cout << "STATUS    : Download Directory Selected: " << inStr << std::endl << std::endl;
         } 
     }
     _downloadPath = inStr;
@@ -133,26 +120,32 @@ DownloaderApp::analyzeURL(const std::string& url) {
     _videoFormats.clear();
     _audioFormats.clear();
     _uniqueID = 1;
+    _useImpersonate = false;
 
     if (!isValidUrlSyntax(url)) {
         std::cout << "ERROR     : Invalid URL: " << url << std::endl << std::endl;
         return false;
     }
 
-    std::string command =
+    const std::string quotedUrl = Utils::quoteShellArgument(url);
+    const std::string baseCommand =
         "yt-dlp"
         " --dump-json"
         " --quiet"
         " --no-warnings"
         " --socket-timeout 15"
-        " --no-playlist"
-        " --impersonate firefox"
-        " \"" + url + "\"";
-    //std::string command = "yt-dlp --dump-json --quiet --no-warnings --socket-timeout 15 --no-playlist --ies \"all,-generic\" \"" + url + "\"";
-    auto [exitCode, jsonOutput] = Utils::executeCommand(command);
+        " --no-playlist";
+
+    // Try with browser impersonation first; fall back without it if unsupported or rejected
+    auto [exitCode, jsonOutput] = Utils::executeCommand(baseCommand + " --impersonate firefox " + quotedUrl);
+    if (exitCode == 0 && !jsonOutput.empty()) {
+        _useImpersonate = true;
+    } else {
+        std::tie(exitCode, jsonOutput) = Utils::executeCommand(baseCommand + " " + quotedUrl);
+    }
 
     if (exitCode != 0 || jsonOutput.empty()) {
-        std::cout << "ERROR     : Unable Extract Media Information\n\n";
+        std::cout << "ERROR     : Unable to Extract Media Information\n\n";
         return false;
     }
 
@@ -160,9 +153,11 @@ DownloaderApp::analyzeURL(const std::string& url) {
         json parsedData = json::parse(jsonOutput);
 
         if (!parsedData.contains("formats") || !parsedData["formats"].is_array()) {
-            std::cout << "ERROR     : Unable Extract Media Information\n\n";
+            std::cout << "ERROR     : Unable to Extract Media Information\n\n";
             return false;
         }
+
+        std::map<size_t, StreamInfo> muxedAudioFallback;
 
         for (const auto& fmt : parsedData["formats"]) {
             std::string formatId = fmt.value("format_id", "");
@@ -196,7 +191,7 @@ DownloaderApp::analyzeURL(const std::string& url) {
                 _videoFormats.emplace(_uniqueID, vInfo);
             }
 
-            if (acodec != "none" && vcodec == "none") {
+            if (acodec != "none") {
                 StreamInfo aInfo;
                 aInfo.formatID = formatId;
                 aInfo.extension = ext;
@@ -210,24 +205,36 @@ DownloaderApp::analyzeURL(const std::string& url) {
                 aInfo.bitRate = abr;
                 aInfo.resolutionOrBitRate = std::to_string(abr) + " kbps";
 
-                _audioFormats.emplace(_uniqueID, aInfo);
+                if (vcodec == "none") {
+                    _audioFormats.emplace(_uniqueID, aInfo);
+                } else {
+                    muxedAudioFallback.emplace(_uniqueID, aInfo);
+                }
             }
             _uniqueID++;
         }
 
+        if (_audioFormats.empty() && !muxedAudioFallback.empty()) {
+            _audioFormats = std::move(muxedAudioFallback);
+        }
+
         if (_videoFormats.empty() && _audioFormats.empty()) {
-            std::cout << "ERROR     : Unable Extract Media Information\n\n";
+            std::cout << "ERROR     : Unable to Extract Media Information\n\n";
             return false;
         }
-        std::string title = parsedData["title"];
+
+        std::string title;
+        if (parsedData.contains("title") && parsedData["title"].is_string()) {
+            title = parsedData["title"].get<std::string>();
+        }
         if(title.empty()) {
             title = url;
         }
         std::cout << "STATUS    : Successfully Extracted Media Information: " << title << std::endl << std::endl;
         return true;
 
-    } catch (const json::parse_error&) {
-        std::cout << "ERROR     : Unable Extract Media Information\n\n";
+    } catch (const json::exception&) {
+        std::cout << "ERROR     : Unable to Extract Media Information\n\n";
     }
     return false;
 }
@@ -241,14 +248,18 @@ DownloaderApp::DownloadMedia(DownloaderApp::DownloadMode mode, const int& videoI
         return false;
     }
 
-
     if (_downloadPath.empty()) {
-        std::cout << "ERROR     : Invalid Donwload Path: " << _downloadPath << "\n";
+        std::cout << "ERROR     : Invalid Download Path: " << _downloadPath << "\n";
         return false;
     }
 
-    std::string outTemplate = _downloadPath + "/%(title).30s.%(ext)s";
-    std::string command = "yt-dlp --newline --no-warnings --socket-timeout 15 --restrict-filenames --trim-filenames 30 -o \"" + outTemplate + "\" ";
+    const std::string outTemplate = (std::filesystem::path(_downloadPath) / "%(title).30s.%(ext)s").string();
+    std::string command = "yt-dlp --newline --no-warnings --socket-timeout 15 --restrict-filenames --trim-filenames 30 ";
+    if (_useImpersonate) {
+        command += "--impersonate firefox ";
+    }
+    command += "-o " + Utils::quoteShellArgument(outTemplate) + " ";
+
     std::string vID;
     std::string aID;
 
@@ -261,127 +272,149 @@ DownloaderApp::DownloadMedia(DownloaderApp::DownloadMode mode, const int& videoI
         case DownloaderApp::DownloadMode::VideoOnly:
         { 
             if (videoId < 0) {
-                std::cout << "Error     : Video ID is required for Video Only download.\n";
+                std::cout << "ERROR     : Video ID is required for Video Only download.\n";
                 return false;
             }
 
-            auto it = _videoFormats.find(videoId);
+            auto it = _videoFormats.find(static_cast<size_t>(videoId));
             if(it == _videoFormats.end()) {
-                std::cout << "Error     : Valid Video ID is required for Video Only download.\n";
+                std::cout << "ERROR     : Valid Video ID is required for Video Only download.\n";
                 return false; 
             }
             
             vID = it->second.formatID;
-            command += "-f \"" + vID + "\" ";
+            command += "-f " + Utils::quoteShellArgument(vID) + " ";
             break;
         }
         case DownloaderApp::DownloadMode::AudioOnly:
         {
             if (audioId < 0) {
-                std::cout << "Error: Audio ID is required for Audio Only download.\n";
+                std::cout << "ERROR     : Audio ID is required for Audio Only download.\n";
                 return false;
             }
 
-            auto it = _audioFormats.find(audioId);
+            auto it = _audioFormats.find(static_cast<size_t>(audioId));
             if(it == _audioFormats.end()) {
-                std::cout << "Error     : Valid Audio ID is required for Audio Only download.\n";
+                std::cout << "ERROR     : Valid Audio ID is required for Audio Only download.\n";
                 return false; 
             }
             
             aID = it->second.formatID;
-            command += "-f \"" + aID + "\" -x --audio-format mp3 --audio-quality 192K ";
+            command += "-f " + Utils::quoteShellArgument(aID) + " -x --audio-format mp3 --audio-quality 192K ";
             break;
         }
         case DownloaderApp::DownloadMode::CustomCombine:
         {
             if (videoId < 0 || audioId < 0) {
-                std::cout << "Error     : Both Video ID and Audio ID are required for Custom download.\n";
+                std::cout << "ERROR     : Both Video ID and Audio ID are required for Custom download.\n";
                 return false;
             }
 
-            auto it = _videoFormats.find(videoId);
+            auto it = _videoFormats.find(static_cast<size_t>(videoId));
             if(it == _videoFormats.end()) {
-                std::cout << "Error     : Valid Video ID is required for custom download.\n";
+                std::cout << "ERROR     : Valid Video ID is required for custom download.\n";
                 return false; 
             }
             vID = it->second.formatID;
 
-            it = _audioFormats.find(audioId);
+            it = _audioFormats.find(static_cast<size_t>(audioId));
             if(it == _audioFormats.end()) {
-                std::cout << "Error     : Valid Audio ID is required for custom download.\n";
+                std::cout << "ERROR     : Valid Audio ID is required for custom download.\n";
                 return false; 
             }
             aID = it->second.formatID;
 
-            command += "-f \"" + vID + "+" + aID + "\" --merge-output-format mkv ";
+            command += "-f " + Utils::quoteShellArgument(vID + "+" + aID) + " --merge-output-format mkv ";
             break;
         }
         default:
-            break;
+            return false;
     }
 
-    command += "\"" + _url + "\"";
+    command += Utils::quoteShellArgument(_url);
 
     auto [exitCode, output] = Utils::executeCommand(command, true);
-    
-    bool success = false;
-    if (exitCode != 0 || output.empty()) {
-        std::cout << "unable to execute download command\n";
-    } else {
-        success = true;
-    }
+    (void)output;
 
+    const bool success = (exitCode == 0);
     if (success) {
-        std::cout << "\nSTATUS  : Download Complete!\n";
+        std::cout << "\nSTATUS    : Download Complete!\n";
     } else {
-        std::cout << "\nERROR   : Download Failed!\n";
+        std::cout << "\nERROR     : Download Failed!\n";
     }
     return success;
 }
 
 void
 DownloaderApp::startDownload() {
-    std::cout << "\n";
-    std::cout << "1 - Highest Quality Available\n";
-    std::cout << "2 - Video Only\n";
-    std::cout << "3 - Audio Only\n";
-    std::cout << "4 - Custom\n";
-    
-    const std::string msg = "Select Download Mode: ";
-    int mode = 0;
-    bool success = Utils::isNumeric(Utils::getUserInput(msg), mode);
-    bool valid = false;
-    while(!valid) {
-        if(!success || (success && (mode < 1 || mode > 4))) {
-            std::cout << "ERROR     : Invalid Donwload Mode Selected. Please re-enter\n";
-            success = Utils::isNumeric(Utils::getUserInput(msg), mode);
-            continue;
+    const auto selectStreamId = [](const std::string& prompt, const std::map<size_t, StreamInfo>& formats) {
+        int id = -1;
+        while (true) {
+            if (Utils::isNumeric(Utils::getUserInput(prompt), id) &&
+                id >= 0 &&
+                formats.find(static_cast<size_t>(id)) != formats.end()) {
+                return id;
+            }
+            std::cout << "ERROR     : Invalid stream ID. Please re-enter\n";
         }
-        valid = true;
+    };
+
+    while (true) {
+        std::cout << "\n";
+        std::cout << "1 - Highest Quality Available\n";
+        std::cout << "2 - Video Only\n";
+        std::cout << "3 - Audio Only\n";
+        std::cout << "4 - Custom\n";
+        std::cout << "0 - Back\n";
+        
+        const std::string msg = "Select Download Mode: ";
+        int mode = 0;
+        while (true) {
+            if (Utils::isNumeric(Utils::getUserInput(msg), mode) && mode >= 0 && mode <= 4) {
+                break;
+            }
+            std::cout << "ERROR     : Invalid Download Mode Selected. Please re-enter\n";
+        }
+
+        if (mode == 0) {
+            return;
+        }
+
+        const std::string vMsg = "Select Required Video (ID): ";
+        const std::string aMsg = "Select Required Audio (ID): ";
+
+        if (mode == 1) {
+            std::cout << "Downloading Highest Quality Media\n";
+            DownloadMedia(DownloaderApp::DownloadMode::HighestQuality);
+            return;
+        } else if (mode == 2) {
+            if (_videoFormats.empty()) {
+                std::cout << "ERROR     : No video formats available for this URL.\n";
+                continue;
+            }
+            showAvailableFormats(true, false);
+            int vID = selectStreamId(vMsg, _videoFormats);
+            DownloadMedia(DownloaderApp::DownloadMode::VideoOnly, vID);
+            return;
+        } else if (mode == 3) {
+            if (_audioFormats.empty()) {
+                std::cout << "ERROR     : No audio formats available for this URL.\n";
+                continue;
+            }
+            showAvailableFormats(false, true);
+            int aID = selectStreamId(aMsg, _audioFormats);
+            DownloadMedia(DownloaderApp::DownloadMode::AudioOnly, -1, aID);
+            return;
+        } else {
+            if (_videoFormats.empty() || _audioFormats.empty()) {
+                std::cout << "ERROR     : Both video and audio formats are required for Custom mode.\n";
+                continue;
+            }
+            showAvailableFormats(true, true);
+            int vID = selectStreamId(vMsg, _videoFormats);
+            int aID = selectStreamId(aMsg, _audioFormats);
+            DownloadMedia(DownloaderApp::DownloadMode::CustomCombine, vID, aID);
+            return;
+        }
     }
-
-    const std::string vMsg = "Select Required Video (ID): ";
-    const std::string aMsg = "Select Required Audio (ID): ";
-
-    int vID = -1;
-    int aID = -1;
-
-    if (mode == 1) {
-        std::cout << "Downloading Highest Quality Media\n";
-        DownloadMedia(DownloaderApp::DownloadMode::HighestQuality); 
-    } else if (mode == 2) {
-        showAvailableFormats(true, false);
-        Utils::isNumeric(Utils::getUserInput(vMsg), vID);
-        DownloadMedia(DownloaderApp::DownloadMode::VideoOnly, vID); 
-    } else if (mode == 3) {
-        showAvailableFormats(false, true);
-        Utils::isNumeric(Utils::getUserInput(aMsg), aID);
-        DownloadMedia(DownloaderApp::DownloadMode::AudioOnly, aID);  
-    } else {
-        showAvailableFormats(true, true);
-        Utils::isNumeric(Utils::getUserInput(vMsg), vID);
-        Utils::isNumeric(Utils::getUserInput(aMsg), aID);
-        DownloadMedia(DownloaderApp::DownloadMode::CustomCombine, vID, aID);  
-    }
-    return;
 }
