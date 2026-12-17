@@ -3,30 +3,13 @@
 
 #pragma once
 
-#include <cstdint>
 #include <string>
+
+#include "libConverter/public/ConverterCore.h"
 
 class ConverterApp{
 public:
-    struct MediaInfo {
-        double      duration{0};
-        int64_t     vBitRate{-1};
-        int64_t     aBitRate{-1};
-        int64_t     vSize{-1};
-        int64_t     aSize{-1};
-        int64_t     crf{0};
-        int64_t     width{-1};
-        int64_t     height{-1};
-        int64_t     size{-1};
-        bool        hasVStream{false};
-        bool        hasAStream{false};
-        std::string fileName;
-        std::string vDecoder;
-        std::string vCodec;
-        std::string aDecoder;
-        std::string aCodec;
-
-    };
+    using MediaInfo = ConverterCore::MediaInfo;
 
 public:
     ConverterApp();

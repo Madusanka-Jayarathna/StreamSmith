@@ -5,16 +5,16 @@ import { Palette } from "std-widgets.slint";
 import { Theme } from "Theme.slint";
 import { HomeView } from "views/HomeView.slint";
 import { DownloaderView, DownloaderBridge } from "views/DownloaderView.slint";
-import { ConverterView } from "views/ConverterView.slint";
+import { ConverterView, ConverterBridge } from "views/ConverterView.slint";
 
-export { DownloaderBridge }
+export { DownloaderBridge, ConverterBridge }
 
 export component MainWindow inherits Window {
     title: "StreamSmith — Media Downloader & Converter";
-    preferred-width: 820px;
-    preferred-height: 620px;
-    min-width: 720px;
-    min-height: 540px;
+    preferred-width: 840px;
+    preferred-height: 660px;
+    min-width: 740px;
+    min-height: 580px;
     background: Theme.bg-window;
 
     init => {

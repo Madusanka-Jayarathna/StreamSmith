@@ -27,6 +27,14 @@
 
 #include "libUtils/public/Utils.h"
 
+#if defined(_WIN32)
+    #define POPEN _popen
+    #define PCLOSE _pclose
+#else
+    #define POPEN popen
+    #define PCLOSE pclose
+#endif
+
 void
 Utils::setupBundledPath(const char* argv0) {
     namespace fs = std::filesystem;

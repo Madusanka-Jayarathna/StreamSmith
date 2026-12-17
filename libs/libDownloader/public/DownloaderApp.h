@@ -7,12 +7,12 @@
 #include <map>
 #include <string>
 
-#include "libDownloader/public/DownloaderCore.h"
+#include "libDownloader/public/DownloaderCoreTypes.h"
 
 class DownloaderApp{
 public:
-    using DownloadMode = DownloaderCore::DownloadMode;
-    using StreamInfo = DownloaderCore::StreamInfo;
+    using DownloadMode = DownloaderCoreTypes::DownloadMode;
+    using StreamInfo = DownloaderCoreTypes::StreamInfo;
 
 public:
     DownloaderApp();

@@ -3,16 +3,17 @@
 
 #import <AppKit/AppKit.h>
 
-#include "gui/platform/FileDialog.h"
+#include "libPlatform/public/FileDialog.h"
 
+namespace {
 std::optional<std::string>
-FileDialog::selectDirectory(const std::string& initialDir) {
+runMacOpenPanel(const std::string& initialDir, bool chooseFiles, bool chooseDirectories) {
     @autoreleasepool {
         NSOpenPanel* panel = [NSOpenPanel openPanel];
-        [panel setCanChooseFiles:NO];
-        [panel setCanChooseDirectories:YES];
+        [panel setCanChooseFiles:chooseFiles ? YES : NO];
+        [panel setCanChooseDirectories:chooseDirectories ? YES : NO];
         [panel setAllowsMultipleSelection:NO];
-        [panel setCanCreateDirectories:YES];
+        [panel setCanCreateDirectories:chooseDirectories ? YES : NO];
 
         if (!initialDir.empty()) {
             NSString* nsDir = [NSString stringWithUTF8String:initialDir.c_str()];
@@ -29,4 +30,15 @@ FileDialog::selectDirectory(const std::string& initialDir) {
         }
     }
     return std::nullopt;
+}
+} // namespace
+
+std::optional<std::string>
+FileDialog::selectDirectory(const std::string& initialDir) {
+    return runMacOpenPanel(initialDir, false, true);
+}
+
+std::optional<std::string>
+FileDialog::selectFile(const std::string& initialDir) {
+    return runMacOpenPanel(initialDir, true, false);
 }

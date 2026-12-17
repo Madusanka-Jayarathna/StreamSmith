@@ -11,4 +11,5 @@ public:
     FileDialog() = delete;
 
     static std::optional<std::string> selectDirectory(const std::string& initialDir = "");
+    static std::optional<std::string> selectFile(const std::string& initialDir = "");
 };

@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
 // Use of this source code is governed by the MIT license.
 
-#include "gui/controllers/DownloaderController.h"
-#include "gui/platform/FileDialog.h"
+#include "libControllers/public/DownloaderController.h"
+#include "libPlatform/public/FileDialog.h"
+#include "libDownloader/public/DownloaderCore.h"
 #include "libUtils/public/Utils.h"
 
 #include <algorithm>

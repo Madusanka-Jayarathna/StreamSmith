@@ -14,12 +14,12 @@
 using json = nlohmann::json;
 
 std::string
-DownloaderCore::StreamInfo::getSize() const {
+DownloaderCoreTypes::StreamInfo::getSize() const {
     return Utils::formatBytes(sizeBytes);
 }
 
 std::string
-DownloaderCore::StreamInfo::formatLabel(bool isVideo) const {
+DownloaderCoreTypes::StreamInfo::formatLabel(bool isVideo) const {
     if (isVideo) {
         return resolutionOrBitRate + " | " + extension +
                " | " + std::to_string(bitRate) + " kbps | ~" + getSize() +

@@ -8,6 +8,7 @@
 #include <string>
 
 #include "libDownloader/public/DownloaderApp.h"
+#include "libDownloader/public/DownloaderCore.h"
 #include "libUtils/public/Utils.h"
 
 DownloaderApp::DownloaderApp( void ) :

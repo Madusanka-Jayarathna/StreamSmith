@@ -4,10 +4,9 @@
 #pragma once
 
 #include "MainWindow.h"
-#include "libDownloader/public/DownloaderCore.h"
+#include "libDownloader/public/DownloaderCoreTypes.h"
 
 #include <mutex>
-#include <string>
 #include <thread>
 #include <vector>
 
@@ -28,10 +27,10 @@ private:
     void joinWorker();
 
 private:
-    slint::ComponentWeakHandle<MainWindow> _weakWindow;
-    std::mutex                             _stateMutex;
-    std::thread                            _worker;
-    bool                                   _usedImpersonate{false};
-    std::vector<DownloaderCore::StreamInfo> _videoFormats;
-    std::vector<DownloaderCore::StreamInfo> _audioFormats;
+    slint::ComponentWeakHandle<MainWindow>         _weakWindow;
+    std::mutex                                     _stateMutex;
+    std::thread                                    _worker;
+    bool                                           _usedImpersonate{false};
+    std::vector<DownloaderCoreTypes::StreamInfo>   _videoFormats;
+    std::vector<DownloaderCoreTypes::StreamInfo>   _audioFormats;
 };

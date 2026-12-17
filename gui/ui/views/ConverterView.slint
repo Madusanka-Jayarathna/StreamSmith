@@ -1,21 +1,63 @@
 // Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
 // Use of this source code is governed by the MIT license.
 
-import { Button } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, ProgressIndicator, Slider } from "std-widgets.slint";
 import { Theme } from "../Theme.slint";
+
+export global ConverterBridge {
+    in-out property <string> source-path: "";
+    in-out property <bool> has-analyzed: false;
+    in-out property <bool> has-source-video: false;
+    in-out property <bool> has-source-audio: false;
+    in-out property <bool> has-target-video: false;
+    in-out property <bool> has-target-audio: false;
+    in-out property <bool> can-convert: false;
+
+    in-out property <string> source-summary: "Select a media file to inspect container, codecs, and streams.";
+    in-out property <string> source-streams: "";
+
+    in-out property <[string]> container-options: ["MKV", "MP4", "MP3", "AAC", "M4A"];
+    in-out property <int> selected-container: 0;
+    in-out property <[string]> video-codec-options: ["H.264", "HEVC", "AV1", "VP9", "MPEG2"];
+    in-out property <int> selected-video-codec: 0;
+    in-out property <[string]> audio-codec-options: ["No audio", "AAC", "MP3", "Opus"];
+    in-out property <int> selected-audio-codec: 1;
+
+    in-out property <int> video-compression: 45;
+    in-out property <int> audio-compression: 25;
+    in-out property <string> target-width: "";
+    in-out property <string> target-height: "";
+    in-out property <string> target-summary: "";
+
+    in-out property <bool> is-busy: false;
+    in-out property <bool> is-indeterminate: false;
+    in-out property <float> progress: 0.0;
+    in-out property <string> status-text: "Status: Ready";
+    // 0 = neutral, 1 = info, 2 = success, 3 = error
+    in-out property <int> status-kind: 0;
+    in-out property <string> detail-log: "";
+
+    callback browse-file-requested();
+    callback inspect-requested();
+    callback container-changed();
+    callback options-changed();
+    callback convert-requested();
+}
 
 export component ConverterView inherits VerticalLayout {
     callback back-clicked();
 
-    spacing: 20px;
+    spacing: 12px;
     vertical-stretch: 1;
 
+    // Top Navigation Bar
     HorizontalLayout {
         spacing: 14px;
         alignment: start;
 
         Button {
             text: "← Back";
+            enabled: !ConverterBridge.is-busy;
             clicked => { root.back-clicked(); }
         }
 
@@ -28,28 +70,292 @@ export component ConverterView inherits VerticalLayout {
         }
     }
 
+    // Source File & Inspection Card
     Rectangle {
         background: Theme.bg-card;
-        border-radius: 14px;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 10px;
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Select or paste path to local video/audio file...";
+                    text <=> ConverterBridge.source-path;
+                    enabled: !ConverterBridge.is-busy;
+                    accepted => {
+                        if (!ConverterBridge.is-busy) {
+                            ConverterBridge.inspect-requested();
+                        }
+                    }
+                }
+
+                Button {
+                    text: "Browse...";
+                    min-width: 96px;
+                    enabled: !ConverterBridge.is-busy;
+                    clicked => { ConverterBridge.browse-file-requested(); }
+                }
+
+                Button {
+                    text: "Inspect";
+                    primary: true;
+                    min-width: 96px;
+                    enabled: !ConverterBridge.is-busy;
+                    clicked => { ConverterBridge.inspect-requested(); }
+                }
+            }
+
+            Text {
+                text: ConverterBridge.source-summary;
+                color: ConverterBridge.has-analyzed ? Theme.text-primary : Theme.text-secondary;
+                font-size: 12px;
+                overflow: elide;
+            }
+
+            if ConverterBridge.source-streams != "": Text {
+                text: ConverterBridge.source-streams;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+    }
+
+    // Target Options Card
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.border-subtle;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            // Container + Video Codec + Audio Codec
+            HorizontalLayout {
+                spacing: 12px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        text: "Output Container";
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    ComboBox {
+                        model: ConverterBridge.container-options;
+                        current-index <=> ConverterBridge.selected-container;
+                        enabled: !ConverterBridge.is-busy && ConverterBridge.has-analyzed;
+                        selected => { ConverterBridge.container-changed(); }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        text: "Video Codec";
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    ComboBox {
+                        model: ConverterBridge.video-codec-options;
+                        current-index <=> ConverterBridge.selected-video-codec;
+                        enabled: !ConverterBridge.is-busy && ConverterBridge.has-analyzed && ConverterBridge.has-target-video;
+                        selected => { ConverterBridge.options-changed(); }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        text: "Audio Codec";
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    ComboBox {
+                        model: ConverterBridge.audio-codec-options;
+                        current-index <=> ConverterBridge.selected-audio-codec;
+                        enabled: !ConverterBridge.is-busy && ConverterBridge.has-analyzed && ConverterBridge.has-source-audio;
+                        selected => { ConverterBridge.options-changed(); }
+                    }
+                }
+            }
+
+            // Video Compression + Resolution
+            HorizontalLayout {
+                spacing: 16px;
+
+                VerticalLayout {
+                    horizontal-stretch: 2;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: "Video Compression";
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: ConverterBridge.video-compression + "%";
+                            color: Theme.accent-green;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                    }
+                    Slider {
+                        minimum: 0;
+                        maximum: 100;
+                        step: 1;
+                        value: ConverterBridge.video-compression;
+                        enabled: !ConverterBridge.is-busy && ConverterBridge.has-analyzed && ConverterBridge.has-target-video;
+                        changed(val) => {
+                            ConverterBridge.video-compression = Math.round(val);
+                            ConverterBridge.options-changed();
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        text: "Width (even)";
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    LineEdit {
+                        placeholder-text: "e.g. 1920";
+                        text <=> ConverterBridge.target-width;
+                        enabled: !ConverterBridge.is-busy && ConverterBridge.has-analyzed && ConverterBridge.has-target-video;
+                        edited => { ConverterBridge.options-changed(); }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        text: "Height (even)";
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    LineEdit {
+                        placeholder-text: "e.g. 1080";
+                        text <=> ConverterBridge.target-height;
+                        enabled: !ConverterBridge.is-busy && ConverterBridge.has-analyzed && ConverterBridge.has-target-video;
+                        edited => { ConverterBridge.options-changed(); }
+                    }
+                }
+            }
+
+            // Audio Compression
+            VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Audio Compression (0 = highest quality, 100 = lowest bitrate)";
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: ConverterBridge.audio-compression + "%";
+                        color: Theme.accent-green;
+                        font-size: 12px;
+                        font-weight: 700;
+                    }
+                }
+                Slider {
+                    minimum: 0;
+                    maximum: 100;
+                    step: 1;
+                    value: ConverterBridge.audio-compression;
+                    enabled: !ConverterBridge.is-busy && ConverterBridge.has-analyzed && ConverterBridge.has-target-audio;
+                    changed(val) => {
+                        ConverterBridge.audio-compression = Math.round(val);
+                        ConverterBridge.options-changed();
+                    }
+                }
+            }
+
+            if ConverterBridge.target-summary != "": Text {
+                text: ConverterBridge.target-summary;
+                color: Theme.accent-green;
+                font-size: 12px;
+                font-weight: 600;
+                overflow: elide;
+            }
+        }
+    }
+
+    // Progress & Convert Action Card
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: 12px;
         border-width: 1px;
         border-color: Theme.border-subtle;
         vertical-stretch: 1;
 
         VerticalLayout {
-            alignment: center;
-            spacing: 10px;
-            Text {
-                text: "Converter Page (Coming in Step 3)";
-                color: Theme.accent-green;
-                font-size: 18px;
-                font-weight: 700;
-                horizontal-alignment: center;
+            padding: 14px;
+            spacing: 8px;
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 8px;
+
+                ProgressIndicator {
+                    height: 6px;
+                    progress: ConverterBridge.progress;
+                    indeterminate: ConverterBridge.is-indeterminate;
+                }
+
+                Text {
+                    text: ConverterBridge.status-text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: ConverterBridge.status-kind == 3 ? Theme.status-error :
+                           ConverterBridge.status-kind == 2 ? Theme.status-success :
+                           ConverterBridge.status-kind == 1 ? Theme.status-info : Theme.text-secondary;
+                    overflow: elide;
+                }
+
+                if ConverterBridge.detail-log != "": Text {
+                    text: ConverterBridge.detail-log;
+                    color: Theme.text-muted;
+                    font-size: 11px;
+                    overflow: elide;
+                }
             }
-            Text {
-                text: "Next: wire ConverterCore with media inspection, codec/container filters, and FFmpeg progress.";
-                color: Theme.text-secondary;
-                font-size: 13px;
-                horizontal-alignment: center;
+
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: ConverterBridge.is-busy ? "Converting..." : "Convert";
+                    primary: true;
+                    min-width: 160px;
+                    min-height: 36px;
+                    enabled: !ConverterBridge.is-busy && ConverterBridge.can-convert;
+                    clicked => { ConverterBridge.convert-requested(); }
+                }
             }
         }
     }

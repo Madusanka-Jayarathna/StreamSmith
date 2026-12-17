@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
 // Use of this source code is governed by the MIT license.
 
-#include "gui/platform/FileDialog.h"
+#include "libPlatform/public/FileDialog.h"
 #include "libUtils/public/Utils.h"
 
 #if defined(_WIN32)
@@ -9,9 +9,10 @@
 #include <windows.h>
 #endif
 
-std::optional<std::string>
-FileDialog::selectDirectory(const std::string& initialDir) {
 #if defined(_WIN32)
+namespace {
+std::optional<std::string>
+runWinOpenDialog(bool pickFolders) {
     std::optional<std::string> result;
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     const bool didInit = SUCCEEDED(hr);
@@ -19,7 +20,11 @@ FileDialog::selectDirectory(const std::string& initialDir) {
     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dialog)))) {
         DWORD options = 0;
         if (SUCCEEDED(dialog->GetOptions(&options))) {
-            dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
+            if (pickFolders) {
+                dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
+            } else {
+                dialog->SetOptions(options | FOS_FILEMUSTEXIST);
+            }
         }
         if (SUCCEEDED(dialog->Show(nullptr))) {
             IShellItem* item = nullptr;
@@ -42,8 +47,16 @@ FileDialog::selectDirectory(const std::string& initialDir) {
     if (didInit) {
         CoUninitialize();
     }
-    (void)initialDir;
     return result;
+}
+} // namespace
+#endif
+
+std::optional<std::string>
+FileDialog::selectDirectory(const std::string& initialDir) {
+#if defined(_WIN32)
+    (void)initialDir;
+    return runWinOpenDialog(true);
 #else
     std::string cmd;
     if (Utils::executeCommand("command -v zenity >/dev/null 2>&1").first == 0) {
@@ -53,6 +66,35 @@ FileDialog::selectDirectory(const std::string& initialDir) {
         }
     } else if (Utils::executeCommand("command -v kdialog >/dev/null 2>&1").first == 0) {
         cmd = "kdialog --getexistingdirectory " + Utils::quoteShellArgument(initialDir.empty() ? "." : initialDir);
+    } else {
+        return std::nullopt;
+    }
+
+    auto [code, out] = Utils::executeCommand(cmd);
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
+        out.pop_back();
+    }
+    if (code == 0 && !out.empty()) {
+        return out;
+    }
+    return std::nullopt;
+#endif
+}
+
+std::optional<std::string>
+FileDialog::selectFile(const std::string& initialDir) {
+#if defined(_WIN32)
+    (void)initialDir;
+    return runWinOpenDialog(false);
+#else
+    std::string cmd;
+    if (Utils::executeCommand("command -v zenity >/dev/null 2>&1").first == 0) {
+        cmd = "zenity --file-selection";
+        if (!initialDir.empty()) {
+            cmd += " --filename=" + Utils::quoteShellArgument(initialDir + "/");
+        }
+    } else if (Utils::executeCommand("command -v kdialog >/dev/null 2>&1").first == 0) {
+        cmd = "kdialog --getopenfilename " + Utils::quoteShellArgument(initialDir.empty() ? "." : initialDir);
     } else {
         return std::nullopt;
     }

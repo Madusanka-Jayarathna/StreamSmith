@@ -3,33 +3,16 @@
 
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
 
+#include "libDownloader/public/DownloaderCoreTypes.h"
+
 class DownloaderCore {
 public:
-    enum class DownloadMode {
-        HighestQuality,
-        VideoOnly,
-        AudioOnly,
-        CustomCombine
-    };
-
-    struct StreamInfo {
-        size_t          id{0};
-        std::string     formatID;
-        std::string     extension;
-        std::string     resolutionOrBitRate;
-        int             height{0};
-        int             bitRate{0};
-        int64_t         sizeBytes{0};
-
-        std::string getSize() const;
-        std::string formatLabel(bool isVideo) const;
-    };
+    using DownloadMode = DownloaderCoreTypes::DownloadMode;
+    using StreamInfo = DownloaderCoreTypes::StreamInfo;
 
     struct AnalysisResult {
         bool                    success{false};
@@ -60,9 +43,6 @@ public:
 
     static bool isValidUrlSyntax(const std::string& url);
     static AnalysisResult analyzeUrl(const std::string& url);
-    static DownloadResult download(
-        const DownloadRequest& request,
-        const OutputCallback& onLine = nullptr,
-        bool includeStderr = false);
+    static DownloadResult download(const DownloadRequest& request, const OutputCallback& onLine = nullptr, bool includeStderr = false);
     static bool parseProgressPercent(const std::string& line, float& outProgress);
 };
