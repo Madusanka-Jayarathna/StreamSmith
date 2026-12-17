@@ -105,13 +105,13 @@ open build/gui/StreamSmith.app
 # Install dependencies
 sudo apt-get update
 sudo apt-get install -y \
-  cmake g++ pkg-config curl patchelf dpkg \
+  cmake ninja-build g++ pkg-config curl patchelf dpkg \
   libavformat-dev libavcodec-dev libavutil-dev \
   libxkbcommon-dev libwayland-dev libx11-dev libfontconfig1-dev \
   libgl1-mesa-dev libxcb-shape0-dev libxcb-xfixes0-dev
 # Plus Rust via https://rustup.rs
 
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON
 cmake --build build --config Release
 
 # Run GUI / CLI

@@ -42,4 +42,7 @@ elseif (WIN32)
         OUTPUT_NAME "StreamSmith"
         WIN32_EXECUTABLE TRUE
     )
+    if (MSVC)
+        target_link_options(streamsmith-gui PRIVATE "/ENTRY:mainCRTStartup")
+    endif()
 endif()

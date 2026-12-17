@@ -12,8 +12,10 @@ APP_VERSION="$(grep -E 'project\(StreamSmith VERSION' "${ROOT_DIR}/CMakeLists.tx
 echo "==> Building StreamSmith v${APP_VERSION} (${OS})..."
 if [ "$OS" = "Darwin" ]; then
     cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON -DBUILD_MACOS_BUNDLE=ON
+elif command -v ninja >/dev/null 2>&1; then
+    cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON
 else
-    cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON
+    MAKEFLAGS="" cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON
 fi
 cmake --build "${BUILD_DIR}" --config Release
 
