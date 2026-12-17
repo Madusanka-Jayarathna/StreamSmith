@@ -3,10 +3,15 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(StreamSmith)
+project(StreamSmith VERSION 2.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_compile_definitions(
+    STREAMSMITH_VERSION="v${PROJECT_VERSION}"
+    STREAMSMITH_GITHUB_REPO="Madusanka-Jayarathna/StreamSmith"
+)
 
 option(BUILD_GUI "Build the Slint GUI application" ON)
 

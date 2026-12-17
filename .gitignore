@@ -27,6 +27,7 @@ obj/
 temp/
 dist/
 build/
+build-bundle/
 **/build/
 managed_components/
 __pycache__/

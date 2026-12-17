@@ -1,0 +1,103 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Theme } from "../Theme.slint";
+import { AppButton } from "AppButton.slint";
+import { AppCard } from "AppCard.slint";
+
+export component AboutModal inherits Rectangle {
+    in property <string> current-version;
+    callback open-github();
+    callback close();
+
+    background: rgba(30, 16, 48, 0.40);
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    AppCard {
+        width: 480px;
+        height: content.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        TouchArea {}
+
+        content := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 14px;
+
+                Image {
+                    width: 52px;
+                    height: 52px;
+                    source: @image-url("../assets/app-icon.png");
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 3px;
+
+                    Text {
+                        text: "StreamSmith (" + root.current-version + ")";
+                        color: Theme.text-primary;
+                        font-size: 18px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: "Media Downloader & Local Converter";
+                        color: Theme.text-secondary;
+                        font-size: 13px;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "About the Developer";
+                    color: Theme.primary-accent;
+                    font-size: 13px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "Created by Madusanka Jayarathna (2026). StreamSmith is an open-source C++17/20 desktop and CLI media toolkit combining yt-dlp and FFmpeg into a fast, zero-bloat workflow.";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: "Repository: github.com/Madusanka-Jayarathna/StreamSmith • MIT License";
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                padding-top: 4px;
+
+                AppButton {
+                    text: "GitHub";
+                    clicked => { root.open-github(); }
+                }
+
+                AppButton {
+                    text: "Close";
+                    primary: true;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

@@ -18,11 +18,28 @@ target_include_directories(streamsmith-gui PRIVATE
 )
 
 if (APPLE)
-    set_target_properties(streamsmith-gui PROPERTIES
-        MACOSX_BUNDLE FALSE
-    )
+    option(BUILD_MACOS_BUNDLE "Build StreamSmith GUI as a macOS .app bundle" OFF)
+    if (BUILD_MACOS_BUNDLE)
+        set(MACOS_ICON "${CMAKE_CURRENT_SOURCE_DIR}/ui/assets/StreamSmith.icns")
+        set_source_files_properties(${MACOS_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+        target_sources(streamsmith-gui PRIVATE ${MACOS_ICON})
+        set_target_properties(streamsmith-gui PROPERTIES
+            OUTPUT_NAME "StreamSmith"
+            MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_BUNDLE_NAME "StreamSmith"
+            MACOSX_BUNDLE_ICON_FILE "StreamSmith.icns"
+        )
+    else()
+        set_target_properties(streamsmith-gui PROPERTIES
+            MACOSX_BUNDLE FALSE
+        )
+    endif()
 elseif (WIN32)
+    target_sources(streamsmith-gui PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/ui/assets/StreamSmith.rc
+    )
     set_target_properties(streamsmith-gui PROPERTIES
+        OUTPUT_NAME "StreamSmith"
         WIN32_EXECUTABLE TRUE
     )
 endif()

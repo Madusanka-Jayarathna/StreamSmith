@@ -13,52 +13,94 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ libavformat-dev libavcodec-dev libavutil-dev xz-utils curl patchelf
+          sudo apt-get install -y \
+            cmake g++ pkg-config xz-utils curl patchelf dpkg \
+            libavformat-dev libavcodec-dev libavutil-dev \
+            libxkbcommon-dev libwayland-dev libx11-dev libfontconfig1-dev \
+            libgl1-mesa-dev libxcb-shape0-dev libxcb-xfixes0-dev
 
       - name: Configure and Build
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON
           cmake --build build --config Release
 
-      - name: Bundle Binaries
+      - name: Bundle Binaries & Create .deb
         run: |
+          APP_VER="${GITHUB_REF_NAME#v}"
+          if [ -z "$APP_VER" ] || [ "$APP_VER" = "main" ]; then
+            APP_VER="$(grep -E 'project\(StreamSmith VERSION' CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')"
+          fi
+          [ -z "$APP_VER" ] && APP_VER="1.0.0"
+
           mkdir -p dist/lib
           cp build/main/streamsmith dist/streamsmith
+          cp build/gui/streamsmith-gui dist/streamsmith-gui
+          chmod +x dist/streamsmith dist/streamsmith-gui
 
-          # Bundle FFmpeg shared libraries and non-core dependencies for standalone execution
-          ldd build/main/streamsmith | awk '/=> \// {print $3}' | while read -r lib; do
-            base=$(basename "$lib")
-            case "$base" in
-              libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|libstdc++.so*|libgcc_s.so*|ld-linux*) ;;
-              *) cp -L "$lib" "dist/lib/$base" ;;
-            esac
+          # Bundle Slint and FFmpeg shared libraries for standalone execution
+          if [ -f build/_deps/slint-build/libslint_cpp.so ]; then
+            cp -L build/_deps/slint-build/libslint_cpp.so dist/lib/
+          fi
+          for bin in build/main/streamsmith build/gui/streamsmith-gui; do
+            ldd "$bin" | awk '/=> \// {print $3}' | while read -r lib; do
+              base=$(basename "$lib")
+              case "$base" in
+                libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|libstdc++.so*|libgcc_s.so*|ld-linux*) ;;
+                *) [ -f "dist/lib/$base" ] || cp -L "$lib" "dist/lib/$base" ;;
+              esac
+            done
           done
           patchelf --set-rpath '$ORIGIN/lib' dist/streamsmith
+          patchelf --set-rpath '$ORIGIN/lib' dist/streamsmith-gui
           for so in dist/lib/*.so*; do
             [ -f "$so" ] && patchelf --set-rpath '$ORIGIN' "$so" || true
           done
 
           # Download standalone yt-dlp
-          curl -L -o dist/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
+          curl -fL -o dist/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
           chmod +x dist/yt-dlp
 
           # Download static ffmpeg
-          curl -L -o ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+          curl -fL -o ffmpeg.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
           tar -xf ffmpeg.tar.xz
           cp ffmpeg-master-latest-linux64-gpl/bin/ffmpeg dist/
-          chmod +x dist/ffmpeg dist/streamsmith
+          chmod +x dist/ffmpeg
 
-          # Create release tarball
+          # Portable tarball
           tar -czvf streamsmith-linux-x64.tar.gz -C dist .
 
-      - name: Upload Linux Artifact
+          # Debian .deb package
+          mkdir -p deb_pkg/DEBIAN deb_pkg/opt/streamsmith deb_pkg/usr/bin \
+                   deb_pkg/usr/share/applications deb_pkg/usr/share/icons/hicolor/512x512/apps
+          cp -R dist/. deb_pkg/opt/streamsmith/
+          ln -s /opt/streamsmith/streamsmith-gui deb_pkg/usr/bin/streamsmith-gui
+          ln -s /opt/streamsmith/streamsmith deb_pkg/usr/bin/streamsmith
+          cp scripts/packaging/linux/streamsmith.desktop deb_pkg/usr/share/applications/streamsmith.desktop
+          cp gui/ui/assets/app-icon.png deb_pkg/usr/share/icons/hicolor/512x512/apps/streamsmith.png
+          cat > deb_pkg/DEBIAN/control <<EOF
+          Package: streamsmith
+          Version: ${APP_VER}
+          Section: video
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Madusanka Jayarathna
+          Description: StreamSmith Media Downloader & Local Converter (GUI + CLI)
+          EOF
+          dpkg-deb --build deb_pkg "streamsmith_${APP_VER}_amd64.deb"
+
+      - name: Upload Linux Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: streamsmith-linux-x64
-          path: streamsmith-linux-x64.tar.gz
+          path: |
+            streamsmith-linux-x64.tar.gz
+            streamsmith_*_amd64.deb
 
   build-macos:
     name: Build macOS
@@ -66,29 +108,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install Dependencies
         run: |
           brew install cmake ffmpeg
 
       - name: Configure and Build
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON -DBUILD_MACOS_BUNDLE=ON
           cmake --build build --config Release
 
-      - name: Bundle Binaries
+      - name: Bundle StreamSmith.app & Create DMG
         run: |
-          mkdir -p dist/lib
-          cp build/main/streamsmith dist/streamsmith
+          mkdir -p dist
+          cp -R build/gui/StreamSmith.app dist/StreamSmith.app
+          MACOS_DIR="dist/StreamSmith.app/Contents/MacOS"
+          mkdir -p "${MACOS_DIR}/lib"
+
+          cp build/main/streamsmith "${MACOS_DIR}/streamsmith-cli"
+          chmod +x "${MACOS_DIR}/StreamSmith" "${MACOS_DIR}/streamsmith-cli"
 
           # Download standalone yt-dlp (macOS universal binary)
-          curl -L -o dist/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos
-          chmod +x dist/yt-dlp
+          curl -fL -o "${MACOS_DIR}/yt-dlp" https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos
+          chmod +x "${MACOS_DIR}/yt-dlp"
 
           # Copy ffmpeg from Homebrew
-          cp -L $(which ffmpeg) dist/ffmpeg
-          chmod +x dist/ffmpeg dist/streamsmith
+          cp -L $(which ffmpeg) "${MACOS_DIR}/ffmpeg"
+          chmod +x "${MACOS_DIR}/ffmpeg"
 
-          # Bundle Homebrew dylibs into dist/lib and rewrite install names
+          # Bundle Homebrew & Slint dylibs into Contents/MacOS/lib
           bundle_deps() {
             local queue=("$@")
             local processed=""
@@ -105,12 +155,17 @@ jobs:
                 case "$dep" in /System/*|/usr/lib/*|@executable_path/*) continue ;; esac
                 local dep_name
                 dep_name="$(basename "$dep")"
-                local bundled="dist/lib/${dep_name}"
+                local bundled="${MACOS_DIR}/lib/${dep_name}"
                 if [ ! -f "$bundled" ]; then
                   local src="$dep"
                   if [[ "$dep" == @rpath/* ]]; then
-                    src="/opt/homebrew/lib/${dep#@rpath/}"
-                    [ -f "$src" ] || src="/usr/local/lib/${dep#@rpath/}"
+                    local name="${dep#@rpath/}"
+                    for dir in "${caller_dir}" /opt/homebrew/lib /usr/local/lib build/_deps/slint-build; do
+                      if [ -f "${dir}/${name}" ]; then
+                        src="${dir}/${name}"
+                        break
+                      fi
+                    done
                   elif [[ "$dep" == @loader_path/* ]]; then
                     src="${caller_dir}/${dep#@loader_path/}"
                   fi
@@ -127,19 +182,28 @@ jobs:
               done < <(otool -L "$target" | tail -n +2 | awk '{print $1}')
             done
           }
-          bundle_deps dist/streamsmith dist/ffmpeg
-          for bin in dist/streamsmith dist/ffmpeg dist/lib/*.dylib; do
+          bundle_deps "${MACOS_DIR}/StreamSmith" "${MACOS_DIR}/streamsmith-cli" "${MACOS_DIR}/ffmpeg"
+          for bin in "${MACOS_DIR}/lib/"*.dylib "${MACOS_DIR}/ffmpeg" "${MACOS_DIR}/streamsmith-cli" "${MACOS_DIR}/StreamSmith"; do
             [ -f "$bin" ] && codesign --force --sign - "$bin" >/dev/null 2>&1 || true
           done
+          codesign --force --deep --sign - dist/StreamSmith.app >/dev/null 2>&1 || true
 
-          # Create zip archive
-          cd dist && zip -r ../streamsmith-macos.zip . && cd ..
+          # Drag-and-drop DMG
+          mkdir -p dmg_staging
+          cp -R dist/StreamSmith.app dmg_staging/StreamSmith.app
+          ln -s /Applications dmg_staging/Applications
+          hdiutil create -volname "StreamSmith" -srcfolder dmg_staging -ov -format UDZO StreamSmith-macOS.dmg
 
-      - name: Upload macOS Artifact
+          # Portable zip backup
+          cd dist && zip -r ../streamsmith-macos.zip StreamSmith.app && cd ..
+
+      - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: streamsmith-macos
-          path: streamsmith-macos.zip
+          path: |
+            StreamSmith-macOS.dmg
+            streamsmith-macos.zip
 
   build-windows:
     name: Build Windows (x64)
@@ -147,24 +211,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install FFmpeg via vcpkg
         run: |
           vcpkg install ffmpeg[avcodec,avformat]:x64-windows
 
       - name: Configure and Build
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_GUI=ON -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           cmake --build build --config Release
 
-      - name: Bundle Binaries
+      - name: Bundle Binaries & Create Setup.exe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist
-          Copy-Item build/main/Release/streamsmith.exe dist/streamsmith.exe
+          Copy-Item build/gui/Release/StreamSmith.exe dist/StreamSmith.exe
+          Copy-Item build/main/Release/streamsmith.exe dist/streamsmith-cli.exe
 
-          # Copy vcpkg DLLs if dynamically linked
+          # Copy vcpkg and Slint DLLs
+          if (Test-Path build/gui/Release/*.dll) {
+            Copy-Item build/gui/Release/*.dll dist/
+          }
           if (Test-Path build/main/Release/*.dll) {
             Copy-Item build/main/Release/*.dll dist/
+          }
+          if (Test-Path build/_deps/slint-build/*.dll) {
+            Copy-Item build/_deps/slint-build/*.dll dist/
           }
 
           # Download standalone yt-dlp
@@ -175,13 +249,31 @@ jobs:
           Expand-Archive -Path ffmpeg.zip -DestinationPath ffmpeg_unzipped
           Copy-Item ffmpeg_unzipped/*/bin/ffmpeg.exe dist/ffmpeg.exe
 
+          # Portable zip
           Compress-Archive -Path dist/* -DestinationPath streamsmith-windows-x64.zip
 
-      - name: Upload Windows Artifact
+          # Build Inno Setup installer (.exe)
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultIscc) {
+              $iscc = $defaultIscc
+            } else {
+              choco install innosetup -y
+              $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            }
+          }
+          $ver = ($env:GITHUB_REF_NAME -replace '^v', '')
+          if (-not $ver -or $ver -eq 'main') { $ver = '1.0.0' }
+          & $iscc "/DMyAppVersion=$ver" "scripts\packaging\windows\StreamSmith.iss"
+
+      - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: streamsmith-windows-x64
-          path: streamsmith-windows-x64.zip
+          path: |
+            StreamSmith-Windows-x64-Setup.exe
+            streamsmith-windows-x64.zip
 
   publish-release:
     name: Publish Release Assets
@@ -205,4 +297,3 @@ jobs:
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-

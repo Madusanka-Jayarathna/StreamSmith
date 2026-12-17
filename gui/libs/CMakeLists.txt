@@ -40,6 +40,10 @@ endif()
 
 add_library(gui_libs STATIC ${GUI_LIBS_SOURCES})
 
+set_target_properties(gui_libs PROPERTIES
+    SLINT_EMBED_RESOURCES "embed-files"
+)
+
 slint_target_sources(gui_libs
     ${CMAKE_CURRENT_SOURCE_DIR}/../ui/MainWindow.slint
 )
@@ -52,6 +56,10 @@ target_include_directories(gui_libs PUBLIC
 target_link_libraries(gui_libs PUBLIC
     libs
     Slint::Slint
+)
+
+target_link_libraries(gui_libs PRIVATE
+    nlohmann_json::nlohmann_json
 )
 
 if (APPLE)

@@ -1,8 +1,13 @@
 // Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
 // Use of this source code is governed by the MIT license.
 
-import { Button, ComboBox, LineEdit, ProgressIndicator } from "std-widgets.slint";
+import { ComboBox, LineEdit } from "std-widgets.slint";
 import { Theme } from "../Theme.slint";
+import { AppButton } from "../components/AppButton.slint";
+import { AppCard } from "../components/AppCard.slint";
+import { FilterChip } from "../components/FilterChip.slint";
+import { PurpleProgressBar } from "../components/PurpleProgressBar.slint";
+import { StatusBanner } from "../components/StatusBanner.slint";
 
 export global DownloaderBridge {
     in-out property <string> url: "";
@@ -35,41 +40,21 @@ export global DownloaderBridge {
 }
 
 export component DownloaderView inherits VerticalLayout {
-    callback back-clicked();
-
-    spacing: 14px;
+    spacing: 12px;
     vertical-stretch: 1;
 
-    // Top Navigation Bar
-    HorizontalLayout {
-        spacing: 14px;
-        alignment: start;
-
-        Button {
-            text: "← Back";
-            enabled: !DownloaderBridge.is-busy;
-            clicked => { root.back-clicked(); }
-        }
-
-        Text {
-            text: "Media Downloader";
-            color: Theme.text-primary;
-            font-size: 22px;
-            font-weight: 700;
-            vertical-alignment: center;
-        }
-    }
-
     // URL Input Card
-    Rectangle {
-        background: Theme.bg-card;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-
+    AppCard {
         VerticalLayout {
-            padding: 14px;
-            spacing: 8px;
+            padding: 16px;
+            spacing: 10px;
+
+            Text {
+                text: "Media URL";
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 700;
+            }
 
             HorizontalLayout {
                 spacing: 10px;
@@ -86,51 +71,91 @@ export component DownloaderView inherits VerticalLayout {
                     }
                 }
 
-                Button {
+                AppButton {
                     text: "Analyze";
                     primary: true;
-                    min-width: 110px;
+                    min-width: 112px;
                     enabled: !DownloaderBridge.is-busy;
                     clicked => { DownloaderBridge.analyze-requested(); }
                 }
             }
 
-            if DownloaderBridge.media-title != "": Text {
-                text: "Title: " + DownloaderBridge.media-title;
-                color: Theme.text-secondary;
-                font-size: 12px;
-                overflow: elide;
+            if DownloaderBridge.media-title != "": Rectangle {
+                background: Theme.bg-muted;
+                border-radius: 10px;
+                height: 30px;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text {
+                        text: "Detected: " + DownloaderBridge.media-title;
+                        color: Theme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
             }
         }
     }
 
     // Mode & Stream Selection Card
-    Rectangle {
-        background: Theme.bg-card;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-
+    AppCard {
         VerticalLayout {
-            padding: 14px;
+            padding: 16px;
             spacing: 12px;
 
+            Text {
+                text: "Download Mode & Streams";
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 700;
+            }
+
+            // Segmented Filter Chips for Download Mode
             HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    text: "Download Mode";
-                    color: Theme.text-primary;
-                    font-size: 13px;
-                    font-weight: 600;
-                    min-width: 120px;
-                    vertical-alignment: center;
-                }
-                ComboBox {
-                    horizontal-stretch: 1;
-                    model: DownloaderBridge.mode-options;
-                    current-index <=> DownloaderBridge.selected-mode;
+                spacing: 8px;
+
+                FilterChip {
+                    text: "Highest Quality";
+                    active: DownloaderBridge.selected-mode == 0;
                     enabled: !DownloaderBridge.is-busy;
-                    selected => { DownloaderBridge.selection-changed(); }
+                    clicked => {
+                        DownloaderBridge.selected-mode = 0;
+                        DownloaderBridge.selection-changed();
+                    }
+                }
+
+                FilterChip {
+                    text: "Video Only";
+                    active: DownloaderBridge.selected-mode == 1;
+                    enabled: !DownloaderBridge.is-busy;
+                    clicked => {
+                        DownloaderBridge.selected-mode = 1;
+                        DownloaderBridge.selection-changed();
+                    }
+                }
+
+                FilterChip {
+                    text: "Audio Only";
+                    active: DownloaderBridge.selected-mode == 2;
+                    enabled: !DownloaderBridge.is-busy;
+                    clicked => {
+                        DownloaderBridge.selected-mode = 2;
+                        DownloaderBridge.selection-changed();
+                    }
+                }
+
+                FilterChip {
+                    text: "Custom";
+                    active: DownloaderBridge.selected-mode == 3;
+                    enabled: !DownloaderBridge.is-busy;
+                    clicked => {
+                        DownloaderBridge.selected-mode = 3;
+                        DownloaderBridge.selection-changed();
+                    }
                 }
             }
 
@@ -138,10 +163,10 @@ export component DownloaderView inherits VerticalLayout {
                 spacing: 12px;
                 Text {
                     text: "Video Stream";
-                    color: Theme.text-primary;
+                    color: Theme.text-secondary;
                     font-size: 13px;
                     font-weight: 600;
-                    min-width: 120px;
+                    min-width: 110px;
                     vertical-alignment: center;
                 }
                 ComboBox {
@@ -157,10 +182,10 @@ export component DownloaderView inherits VerticalLayout {
                 spacing: 12px;
                 Text {
                     text: "Audio Stream";
-                    color: Theme.text-primary;
+                    color: Theme.text-secondary;
                     font-size: 13px;
                     font-weight: 600;
-                    min-width: 120px;
+                    min-width: 110px;
                     vertical-alignment: center;
                 }
                 ComboBox {
@@ -179,36 +204,39 @@ export component DownloaderView inherits VerticalLayout {
                     color: Theme.text-secondary;
                     font-size: 13px;
                     font-weight: 600;
-                    min-width: 120px;
+                    min-width: 110px;
                     vertical-alignment: center;
                 }
-                Text {
-                    text: DownloaderBridge.estimated-size;
-                    color: Theme.accent-blue;
-                    font-size: 13px;
-                    font-weight: 700;
-                    vertical-alignment: center;
+                Rectangle {
+                    height: 26px;
+                    width: size-label.preferred-width + 20px;
+                    border-radius: 13px;
+                    background: Theme.bg-muted;
+
+                    size-label := Text {
+                        text: DownloaderBridge.estimated-size;
+                        color: Theme.primary-accent;
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }
     }
 
     // Output Folder Card
-    Rectangle {
-        background: Theme.bg-card;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-
+    AppCard {
         HorizontalLayout {
-            padding: 14px;
+            padding: 16px;
             spacing: 10px;
 
             Text {
                 text: "Save To";
                 color: Theme.text-primary;
                 font-size: 13px;
-                font-weight: 600;
+                font-weight: 700;
                 min-width: 65px;
                 vertical-alignment: center;
             }
@@ -220,62 +248,47 @@ export component DownloaderView inherits VerticalLayout {
                 enabled: !DownloaderBridge.is-busy;
             }
 
-            Button {
+            AppButton {
                 text: "Browse...";
-                min-width: 100px;
+                min-width: 104px;
                 enabled: !DownloaderBridge.is-busy;
                 clicked => { DownloaderBridge.browse-dir-requested(); }
             }
         }
     }
 
-    // Progress, Status & Download Action
-    Rectangle {
-        background: Theme.bg-card;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
+    // Progress & Action Card
+    AppCard {
         vertical-stretch: 1;
 
         VerticalLayout {
-            padding: 14px;
+            padding: 16px;
             spacing: 10px;
             alignment: space-between;
 
             VerticalLayout {
-                spacing: 8px;
+                spacing: 10px;
 
-                ProgressIndicator {
-                    height: 6px;
+                PurpleProgressBar {
                     progress: DownloaderBridge.progress;
                     indeterminate: DownloaderBridge.is-indeterminate;
+                    completed: DownloaderBridge.status-kind == 2 && DownloaderBridge.progress >= 1.0;
                 }
 
-                Text {
+                StatusBanner {
                     text: DownloaderBridge.status-text;
-                    font-size: 13px;
-                    font-weight: 600;
-                    color: DownloaderBridge.status-kind == 3 ? Theme.status-error :
-                           DownloaderBridge.status-kind == 2 ? Theme.status-success :
-                           DownloaderBridge.status-kind == 1 ? Theme.status-info : Theme.text-secondary;
-                    overflow: elide;
-                }
-
-                if DownloaderBridge.detail-log != "": Text {
-                    text: DownloaderBridge.detail-log;
-                    color: Theme.text-muted;
-                    font-size: 11px;
-                    overflow: elide;
+                    kind: DownloaderBridge.status-kind;
+                    detail: DownloaderBridge.detail-log;
                 }
             }
 
             HorizontalLayout {
-                alignment: end;
-                Button {
+                alignment: center;
+                AppButton {
                     text: DownloaderBridge.is-busy ? "Working..." : "Download";
                     primary: true;
-                    min-width: 160px;
-                    min-height: 36px;
+                    min-width: 180px;
+                    min-height: 38px;
                     enabled: !DownloaderBridge.is-busy;
                     clicked => { DownloaderBridge.download-requested(); }
                 }

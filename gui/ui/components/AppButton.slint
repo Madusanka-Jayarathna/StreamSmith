@@ -1,0 +1,44 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Theme } from "../Theme.slint";
+
+export component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    min-height: 36px;
+    preferred-height: 36px;
+    vertical-stretch: 0;
+    min-width: max(88px, label.preferred-width + 28px);
+    border-radius: 12px;
+    opacity: root.enabled ? 1.0 : 0.45;
+    border-width: root.primary ? 0px : 1px;
+    border-color: Theme.border-subtle;
+    background: root.primary
+        ? (touch.pressed ? Theme.header-purple : (touch.has-hover && root.enabled ? Theme.secondary-accent : Theme.primary-accent))
+        : (touch.has-hover && root.enabled ? Theme.bg-muted : Theme.bg-card);
+
+    animate background { duration: 120ms; }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+
+    label := Text {
+        text: root.text;
+        color: root.primary ? Theme.text-on-brand : Theme.text-primary;
+        font-size: 13px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

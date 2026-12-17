@@ -1,0 +1,125 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Theme } from "../Theme.slint";
+import { AppButton } from "AppButton.slint";
+import { AppCard } from "AppCard.slint";
+import { PurpleProgressBar } from "PurpleProgressBar.slint";
+
+export component UpdateModal inherits Rectangle {
+    in property <string> current-version;
+    in property <string> latest-version;
+    in property <string> status-text;
+    in property <bool> is-checking;
+    in property <bool> update-available;
+    callback check-again();
+    callback open-releases();
+    callback close();
+
+    background: rgba(30, 16, 48, 0.40);
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    AppCard {
+        width: 480px;
+        height: content.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        TouchArea {}
+
+        content := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Software Update";
+                    color: Theme.text-primary;
+                    font-size: 18px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "GitHub Releases";
+                    color: Theme.primary-accent;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            Rectangle {
+                background: Theme.bg-muted;
+                border-radius: 12px;
+                height: 44px;
+
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    alignment: space-between;
+
+                    Text {
+                        text: "Installed Version: " + root.current-version;
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    if root.latest-version != "": Text {
+                        text: "Latest: " + root.latest-version;
+                        color: root.update-available ? Theme.primary-accent : Theme.status-success;
+                        font-size: 13px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            if root.is-checking: PurpleProgressBar {
+                indeterminate: true;
+            }
+
+            Text {
+                text: root.status-text;
+                color: root.update-available ? Theme.primary-accent : Theme.text-secondary;
+                font-size: 13px;
+                font-weight: root.update-available ? 600 : 400;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                padding-top: 4px;
+
+                AppButton {
+                    text: "Check Again";
+                    enabled: !root.is-checking;
+                    clicked => { root.check-again(); }
+                }
+
+                AppButton {
+                    text: "Open Releases";
+                    primary: root.update-available;
+                    clicked => { root.open-releases(); }
+                }
+
+                AppButton {
+                    text: "Close";
+                    primary: !root.update-available;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

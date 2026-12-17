@@ -1,0 +1,109 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../Theme.slint";
+import { AppButton } from "AppButton.slint";
+import { AppCard } from "AppCard.slint";
+
+export component UsageGuideModal inherits Rectangle {
+    in property <string> ytdlp-version: "checking...";
+    in property <string> ffmpeg-version: "checking...";
+    callback close();
+
+    background: rgba(30, 16, 48, 0.40);
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    AppCard {
+        width: 560px;
+        height: 520px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "How to Use StreamSmith";
+                    color: Theme.text-primary;
+                    font-size: 19px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "Guide & Supported Formats";
+                    color: Theme.primary-accent;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.border-subtle;
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    spacing: 14px;
+                    padding-right: 10px;
+
+                    // Section 1: Downloader
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "1. Media Downloader (yt-dlp " + root.ytdlp-version + ")";
+                            color: Theme.primary-accent;
+                            font-size: 14px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "• Supported Sources: YouTube and 1,000+ online video/audio platforms supported by yt-dlp.\n• Quick Start: Paste a valid http:// or https:// URL, choose a Download Mode, set your Save To folder, and click Download.\n• Modes:\n   - Highest Quality: Automatically grabs best video + best audio and merges into MP4.\n   - Video Only: Click Analyze first, pick a video stream from the dropdown, then download.\n   - Audio Only: Click Analyze first, pick an audio stream, and extract it to MP3 (192 kbps).\n   - Custom Mode: Click Analyze first, select any Video Stream + any Audio Stream separately, and StreamSmith will download and mux them together into MKV.";
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // Section 2: Converter
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "2. Media Converter (FFmpeg " + root.ffmpeg-version + ")";
+                            color: Theme.primary-accent;
+                            font-size: 14px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "• Supported Containers: MKV, MP4, MP3, AAC, and M4A.\n• Video Codecs: H.264, HEVC, AV1, VP9 (plus MPEG2 in MKV).\n• Audio Codecs: AAC, MP3, Opus (or No audio for video containers; M4A uses AAC only).\n• Option Selection Tips:\n   - Click Browse... to pick a file (inspection runs automatically).\n   - Choose your Output Container first—available Video and Audio codecs filter automatically.\n   - Compression Sliders: 0% = highest quality / bitrate, 100% = maximum compression (audio stays ≥ 32 kbps).\n   - Width & Height: Must be even numbers between 2 and 5000 (auto-filled from your source video).\n   - Safe Outputs: Saved next to the source as <name>_converted.<ext> without overwriting existing files.";
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                AppButton {
+                    text: "Got It";
+                    primary: true;
+                    min-width: 140px;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+    }
+}

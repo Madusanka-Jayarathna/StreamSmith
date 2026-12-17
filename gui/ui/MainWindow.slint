@@ -3,41 +3,282 @@
 
 import { Palette } from "std-widgets.slint";
 import { Theme } from "Theme.slint";
+import { AboutModal } from "components/AboutModal.slint";
+import { UpdateModal } from "components/UpdateModal.slint";
+import { UsageGuideModal } from "components/UsageGuideModal.slint";
 import { HomeView } from "views/HomeView.slint";
 import { DownloaderView, DownloaderBridge } from "views/DownloaderView.slint";
 import { ConverterView, ConverterBridge } from "views/ConverterView.slint";
 
+export global AppBridge {
+    in-out property <string> current-version: "v1.0.0";
+    in-out property <string> ytdlp-version: "checking...";
+    in-out property <string> ffmpeg-version: "checking...";
+    in-out property <bool> update-checking: false;
+    in-out property <bool> update-available: false;
+    in-out property <string> latest-version: "";
+    in-out property <string> update-status: "";
+    in-out property <string> release-url: "https://github.com/Madusanka-Jayarathna/StreamSmith/releases";
+
+    callback check-update-requested();
+    callback open-release-page-requested();
+}
+
 export { DownloaderBridge, ConverterBridge }
+
+component HeaderIconButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: touch.has-hover && root.enabled
+        ? Theme.text-on-brand.transparentize(85%)
+        : transparent;
+    opacity: root.enabled ? (touch.has-hover ? 1.0 : 0.9) : 0.45;
+    animate opacity { duration: 120ms; }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+
+    Image {
+        width: 20px;
+        height: 20px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+    }
+}
+
+component DropdownMenuItem inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 38px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.bg-muted : transparent;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.label;
+            color: touch.has-hover ? Theme.primary-accent : Theme.text-primary;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
 
 export component MainWindow inherits Window {
     title: "StreamSmith — Media Downloader & Converter";
-    preferred-width: 840px;
-    preferred-height: 660px;
-    min-width: 740px;
-    min-height: 580px;
+    icon: @image-url("assets/app-icon.png");
+    preferred-width: 880px;
+    preferred-height: 700px;
+    min-width: 760px;
+    min-height: 600px;
     background: Theme.bg-window;
 
     init => {
-        Palette.color-scheme = ColorScheme.dark;
+        Palette.color-scheme = ColorScheme.light;
     }
 
-    // 0 = Home, 1 = Downloader, 2 = Converter (Step 3)
+    // 0 = Home, 1 = Downloader, 2 = Converter
     in-out property <int> active-page: 0;
+    private property <bool> nav-locked: DownloaderBridge.is-busy || ConverterBridge.is-busy;
+    private property <bool> show-gear-menu: false;
+    private property <bool> show-info-modal: false;
+    private property <bool> show-about-modal: false;
+    private property <bool> show-update-modal: false;
 
     VerticalLayout {
-        padding: 24px;
+        // Main Brand Header (App Bar — #5A2A82, height: 64px)
+        Rectangle {
+            height: 64px;
+            background: Theme.header-purple;
 
-        if active-page == 0: HomeView {
-            open-downloader => { root.active-page = 1; }
-            open-converter => { root.active-page = 2; }
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                alignment: space-between;
+
+                // Left: Brand Icon + Title
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    Image {
+                        width: 34px;
+                        height: 34px;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("assets/app-icon.png");
+                    }
+
+                    Text {
+                        text: root.active-page == 0 ? "StreamSmith" :
+                              root.active-page == 1 ? "StreamSmith — Downloader" :
+                              "StreamSmith — Converter";
+                        color: Theme.text-on-brand;
+                        font-size: 20px;
+                        font-weight: 700;
+                        letter-spacing: -0.3px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                // Right: Home icon on subpages + Settings & Info utility icons
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: end;
+
+                    if root.active-page != 0: HeaderIconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("assets/icon-home.svg");
+                        enabled: !root.nav-locked;
+                        clicked => {
+                            root.show-gear-menu = false;
+                            root.active-page = 0;
+                        }
+                    }
+
+                    HeaderIconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("assets/icon-settings.svg");
+                        clicked => {
+                            root.show-info-modal = false;
+                            root.show-about-modal = false;
+                            root.show-update-modal = false;
+                            root.show-gear-menu = !root.show-gear-menu;
+                        }
+                    }
+
+                    HeaderIconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("assets/icon-info.svg");
+                        clicked => {
+                            root.show-gear-menu = false;
+                            root.show-about-modal = false;
+                            root.show-update-modal = false;
+                            root.show-info-modal = true;
+                        }
+                    }
+                }
+            }
         }
 
-        if active-page == 1: DownloaderView {
-            back-clicked => { root.active-page = 0; }
+        // Main Work Area (#F6F3FA)
+        VerticalLayout {
+            vertical-stretch: 1;
+
+            if active-page == 0: HomeView {
+                open-downloader => {
+                    root.show-gear-menu = false;
+                    root.active-page = 1;
+                }
+                open-converter => {
+                    root.show-gear-menu = false;
+                    root.active-page = 2;
+                }
+            }
+
+            if active-page == 1: VerticalLayout {
+                padding: 20px;
+                vertical-stretch: 1;
+                DownloaderView {}
+            }
+
+            if active-page == 2: VerticalLayout {
+                padding: 20px;
+                vertical-stretch: 1;
+                ConverterView {}
+            }
+        }
+    }
+
+    // Gear Dropdown Menu
+    if root.show-gear-menu: Rectangle {
+        TouchArea {
+            clicked => { root.show-gear-menu = false; }
         }
 
-        if active-page == 2: ConverterView {
-            back-clicked => { root.active-page = 0; }
+        Rectangle {
+            width: 190px;
+            height: 92px;
+            x: parent.width - self.width - 20px;
+            y: 68px;
+            background: Theme.bg-card;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: rgba(90, 42, 130, 0.14);
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+
+                DropdownMenuItem {
+                    label: "Search Update";
+                    clicked => {
+                        root.show-gear-menu = false;
+                        root.show-update-modal = true;
+                        AppBridge.check-update-requested();
+                    }
+                }
+
+                DropdownMenuItem {
+                    label: "About Us";
+                    clicked => {
+                        root.show-gear-menu = false;
+                        root.show-about-modal = true;
+                    }
+                }
+            }
         }
+    }
+
+    // Usage Guide / Help Modal (Info Icon)
+    if root.show-info-modal: UsageGuideModal {
+        ytdlp-version: AppBridge.ytdlp-version;
+        ffmpeg-version: AppBridge.ffmpeg-version;
+        close => { root.show-info-modal = false; }
+    }
+
+    // Update Check Modal (Gear -> Search Update)
+    if root.show-update-modal: UpdateModal {
+        current-version: AppBridge.current-version;
+        latest-version: AppBridge.latest-version;
+        status-text: AppBridge.update-status;
+        is-checking: AppBridge.update-checking;
+        update-available: AppBridge.update-available;
+        check-again => { AppBridge.check-update-requested(); }
+        open-releases => { AppBridge.open-release-page-requested(); }
+        close => { root.show-update-modal = false; }
+    }
+
+    // About Us Modal (Gear -> About Us)
+    if root.show-about-modal: AboutModal {
+        current-version: AppBridge.current-version;
+        open-github => { AppBridge.open-release-page-requested(); }
+        close => { root.show-about-modal = false; }
     }
 }

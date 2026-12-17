@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=StreamSmith
+Comment=Download online media and convert local video/audio files
+Exec=/opt/streamsmith/streamsmith-gui
+Icon=streamsmith
+Terminal=false
+Categories=AudioVideo;Video;Audio;Utility;
+StartupWMClass=streamsmith-gui

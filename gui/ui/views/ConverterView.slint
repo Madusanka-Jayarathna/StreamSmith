@@ -1,8 +1,12 @@
 // Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
 // Use of this source code is governed by the MIT license.
 
-import { Button, ComboBox, LineEdit, ProgressIndicator, Slider } from "std-widgets.slint";
+import { ComboBox, LineEdit, Slider } from "std-widgets.slint";
 import { Theme } from "../Theme.slint";
+import { AppButton } from "../components/AppButton.slint";
+import { AppCard } from "../components/AppCard.slint";
+import { PurpleProgressBar } from "../components/PurpleProgressBar.slint";
+import { StatusBanner } from "../components/StatusBanner.slint";
 
 export global ConverterBridge {
     in-out property <string> source-path: "";
@@ -45,41 +49,21 @@ export global ConverterBridge {
 }
 
 export component ConverterView inherits VerticalLayout {
-    callback back-clicked();
-
     spacing: 12px;
     vertical-stretch: 1;
 
-    // Top Navigation Bar
-    HorizontalLayout {
-        spacing: 14px;
-        alignment: start;
-
-        Button {
-            text: "← Back";
-            enabled: !ConverterBridge.is-busy;
-            clicked => { root.back-clicked(); }
-        }
-
-        Text {
-            text: "Media Converter";
-            color: Theme.text-primary;
-            font-size: 22px;
-            font-weight: 700;
-            vertical-alignment: center;
-        }
-    }
-
     // Source File & Inspection Card
-    Rectangle {
-        background: Theme.bg-card;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-
+    AppCard {
         VerticalLayout {
-            padding: 14px;
+            padding: 16px;
             spacing: 8px;
+
+            Text {
+                text: "Source Media File";
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 700;
+            }
 
             HorizontalLayout {
                 spacing: 10px;
@@ -96,14 +80,14 @@ export component ConverterView inherits VerticalLayout {
                     }
                 }
 
-                Button {
+                AppButton {
                     text: "Browse...";
                     min-width: 96px;
                     enabled: !ConverterBridge.is-busy;
                     clicked => { ConverterBridge.browse-file-requested(); }
                 }
 
-                Button {
+                AppButton {
                     text: "Inspect";
                     primary: true;
                     min-width: 96px;
@@ -116,6 +100,7 @@ export component ConverterView inherits VerticalLayout {
                 text: ConverterBridge.source-summary;
                 color: ConverterBridge.has-analyzed ? Theme.text-primary : Theme.text-secondary;
                 font-size: 12px;
+                font-weight: ConverterBridge.has-analyzed ? 600 : 400;
                 overflow: elide;
             }
 
@@ -129,15 +114,17 @@ export component ConverterView inherits VerticalLayout {
     }
 
     // Target Options Card
-    Rectangle {
-        background: Theme.bg-card;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
-
+    AppCard {
         VerticalLayout {
-            padding: 14px;
+            padding: 16px;
             spacing: 10px;
+
+            Text {
+                text: "Output Encoding Settings";
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 700;
+            }
 
             // Container + Video Codec + Audio Codec
             HorizontalLayout {
@@ -148,7 +135,7 @@ export component ConverterView inherits VerticalLayout {
                     spacing: 4px;
                     Text {
                         text: "Output Container";
-                        color: Theme.text-primary;
+                        color: Theme.text-secondary;
                         font-size: 12px;
                         font-weight: 600;
                     }
@@ -165,7 +152,7 @@ export component ConverterView inherits VerticalLayout {
                     spacing: 4px;
                     Text {
                         text: "Video Codec";
-                        color: Theme.text-primary;
+                        color: Theme.text-secondary;
                         font-size: 12px;
                         font-weight: 600;
                     }
@@ -182,7 +169,7 @@ export component ConverterView inherits VerticalLayout {
                     spacing: 4px;
                     Text {
                         text: "Audio Codec";
-                        color: Theme.text-primary;
+                        color: Theme.text-secondary;
                         font-size: 12px;
                         font-weight: 600;
                     }
@@ -206,13 +193,13 @@ export component ConverterView inherits VerticalLayout {
                         alignment: space-between;
                         Text {
                             text: "Video Compression";
-                            color: Theme.text-primary;
+                            color: Theme.text-secondary;
                             font-size: 12px;
                             font-weight: 600;
                         }
                         Text {
                             text: ConverterBridge.video-compression + "%";
-                            color: Theme.accent-green;
+                            color: Theme.primary-accent;
                             font-size: 12px;
                             font-weight: 700;
                         }
@@ -235,7 +222,7 @@ export component ConverterView inherits VerticalLayout {
                     spacing: 4px;
                     Text {
                         text: "Width (even)";
-                        color: Theme.text-primary;
+                        color: Theme.text-secondary;
                         font-size: 12px;
                         font-weight: 600;
                     }
@@ -252,7 +239,7 @@ export component ConverterView inherits VerticalLayout {
                     spacing: 4px;
                     Text {
                         text: "Height (even)";
-                        color: Theme.text-primary;
+                        color: Theme.text-secondary;
                         font-size: 12px;
                         font-weight: 600;
                     }
@@ -272,13 +259,13 @@ export component ConverterView inherits VerticalLayout {
                     alignment: space-between;
                     Text {
                         text: "Audio Compression (0 = highest quality, 100 = lowest bitrate)";
-                        color: Theme.text-primary;
+                        color: Theme.text-secondary;
                         font-size: 12px;
                         font-weight: 600;
                     }
                     Text {
                         text: ConverterBridge.audio-compression + "%";
-                        color: Theme.accent-green;
+                        color: Theme.primary-accent;
                         font-size: 12px;
                         font-weight: 700;
                     }
@@ -296,63 +283,59 @@ export component ConverterView inherits VerticalLayout {
                 }
             }
 
-            if ConverterBridge.target-summary != "": Text {
-                text: ConverterBridge.target-summary;
-                color: Theme.accent-green;
-                font-size: 12px;
-                font-weight: 600;
-                overflow: elide;
+            if ConverterBridge.target-summary != "": Rectangle {
+                background: Theme.bg-muted;
+                border-radius: 10px;
+                height: 30px;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text {
+                        text: ConverterBridge.target-summary;
+                        color: ConverterBridge.can-convert ? Theme.primary-accent : Theme.status-warning;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
             }
         }
     }
 
     // Progress & Convert Action Card
-    Rectangle {
-        background: Theme.bg-card;
-        border-radius: 12px;
-        border-width: 1px;
-        border-color: Theme.border-subtle;
+    AppCard {
         vertical-stretch: 1;
 
         VerticalLayout {
-            padding: 14px;
-            spacing: 8px;
+            padding: 16px;
+            spacing: 10px;
             alignment: space-between;
 
             VerticalLayout {
-                spacing: 8px;
+                spacing: 10px;
 
-                ProgressIndicator {
-                    height: 6px;
+                PurpleProgressBar {
                     progress: ConverterBridge.progress;
                     indeterminate: ConverterBridge.is-indeterminate;
+                    completed: ConverterBridge.status-kind == 2 && ConverterBridge.progress >= 1.0;
                 }
 
-                Text {
+                StatusBanner {
                     text: ConverterBridge.status-text;
-                    font-size: 13px;
-                    font-weight: 600;
-                    color: ConverterBridge.status-kind == 3 ? Theme.status-error :
-                           ConverterBridge.status-kind == 2 ? Theme.status-success :
-                           ConverterBridge.status-kind == 1 ? Theme.status-info : Theme.text-secondary;
-                    overflow: elide;
-                }
-
-                if ConverterBridge.detail-log != "": Text {
-                    text: ConverterBridge.detail-log;
-                    color: Theme.text-muted;
-                    font-size: 11px;
-                    overflow: elide;
+                    kind: ConverterBridge.status-kind;
+                    detail: ConverterBridge.detail-log;
                 }
             }
 
             HorizontalLayout {
-                alignment: end;
-                Button {
+                alignment: center;
+                AppButton {
                     text: ConverterBridge.is-busy ? "Converting..." : "Convert";
                     primary: true;
-                    min-width: 160px;
-                    min-height: 36px;
+                    min-width: 180px;
+                    min-height: 38px;
                     enabled: !ConverterBridge.is-busy && ConverterBridge.can-convert;
                     clicked => { ConverterBridge.convert-requested(); }
                 }

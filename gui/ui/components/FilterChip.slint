@@ -1,0 +1,43 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Theme } from "../Theme.slint";
+
+export component FilterChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    min-height: 32px;
+    horizontal-stretch: 1;
+    border-radius: 10px;
+    opacity: root.enabled ? 1.0 : 0.45;
+    border-width: root.active ? 0px : 1px;
+    border-color: Theme.border-subtle;
+    background: root.active
+        ? Theme.primary-accent
+        : (touch.has-hover && root.enabled ? Theme.bg-muted : Theme.bg-card);
+
+    animate background { duration: 120ms; }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+
+    Text {
+        text: root.text;
+        color: root.active ? Theme.text-on-brand : Theme.text-secondary;
+        font-size: 12px;
+        font-weight: root.active ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

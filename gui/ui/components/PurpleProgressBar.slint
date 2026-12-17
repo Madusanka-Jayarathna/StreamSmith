@@ -1,0 +1,26 @@
+// Copyright (c) 2026 Madusanka Jayarathna. All rights reserved.
+// Use of this source code is governed by the MIT license.
+
+import { Theme } from "../Theme.slint";
+
+export component PurpleProgressBar inherits Rectangle {
+    in property <float> progress: 0.0;
+    in property <bool> indeterminate: false;
+    in property <bool> completed: false;
+
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.bg-muted;
+    clip: true;
+
+    Rectangle {
+        y: 0px;
+        height: parent.height;
+        border-radius: 4px;
+        background: root.completed ? Theme.status-success : (root.indeterminate ? Theme.secondary-accent : Theme.primary-accent);
+        width: root.indeterminate ? parent.width * 0.35 : parent.width * min(1.0, max(0.0, root.progress));
+        x: root.indeterminate
+            ? -parent.width * 0.35 + (parent.width * 1.35 * mod(animation-tick(), 1.6s) / 1.6s)
+            : 0px;
+    }
+}

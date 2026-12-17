@@ -6,16 +6,23 @@ import { Theme } from "../Theme.slint";
 export component FeatureCard inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
-    in property <string> badge;
-    in property <color> accent: Theme.accent-blue;
+    in property <image> icon;
     callback clicked();
 
-    background: touch.has-hover ? Theme.bg-card-hover : Theme.bg-card;
-    border-radius: 14px;
-    border-width: 1.5px;
-    border-color: touch.has-hover ? accent : Theme.border-subtle;
-    animate background { duration: 140ms; }
-    animate border-color { duration: 140ms; }
+    max-width: 360px;
+    preferred-width: 320px;
+    height: 420px;
+    background: Theme.bg-card;
+    border-radius: 20px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.primary-accent : Theme.border-subtle;
+    drop-shadow-blur: touch.has-hover ? 20px : 12px;
+    drop-shadow-offset-y: touch.has-hover ? 8px : 4px;
+    drop-shadow-color: touch.has-hover ? rgba(90, 42, 130, 0.12) : rgba(90, 42, 130, 0.04);
+
+    animate border-color { duration: 200ms; easing: ease-in-out; }
+    animate drop-shadow-blur { duration: 200ms; easing: ease-in-out; }
+    animate drop-shadow-offset-y { duration: 200ms; easing: ease-in-out; }
 
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -23,54 +30,48 @@ export component FeatureCard inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: 24px;
-        spacing: 12px;
-        alignment: space-between;
+        padding-left: 24px;
+        padding-right: 24px;
+        alignment: center;
 
-        VerticalLayout {
-            spacing: 10px;
+        // Subtle lift offset on hover
+        HorizontalLayout {
+            alignment: center;
 
             Rectangle {
-                height: 26px;
-                width: badge-text.preferred-width + 20px;
-                border-radius: 13px;
-                background: accent.transparentize(82%);
-                border-width: 1px;
-                border-color: accent.transparentize(50%);
+                width: 112px;
+                height: 112px;
+                border-radius: 56px;
+                background: Theme.bg-muted;
 
-                badge-text := Text {
-                    text: root.badge;
-                    color: accent;
-                    font-size: 11px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                Image {
+                    width: 48px;
+                    height: 48px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: root.icon;
                 }
-            }
-
-            Text {
-                text: root.title;
-                color: Theme.text-primary;
-                font-size: 22px;
-                font-weight: 700;
-            }
-
-            Text {
-                text: root.subtitle;
-                color: Theme.text-secondary;
-                font-size: 13px;
-                wrap: word-wrap;
             }
         }
 
-        HorizontalLayout {
-            alignment: start;
-            Text {
-                text: "Open →";
-                color: touch.has-hover ? accent : Theme.text-muted;
-                font-size: 13px;
-                font-weight: 600;
-            }
+        Rectangle { height: 24px; }
+
+        Text {
+            text: root.title;
+            color: Theme.text-primary;
+            font-size: 22px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+
+        Rectangle { height: 8px; }
+
+        Text {
+            text: root.subtitle;
+            color: Theme.text-secondary;
+            font-size: 14px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
         }
     }
 }
