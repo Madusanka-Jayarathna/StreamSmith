@@ -27,6 +27,10 @@ if (APPLE)
             OUTPUT_NAME "StreamSmith"
             MACOSX_BUNDLE TRUE
             MACOSX_BUNDLE_BUNDLE_NAME "StreamSmith"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "com.madusanka.streamsmith"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+            MACOSX_BUNDLE_COPYRIGHT "Copyright (c) 2026 Madusanka Jayarathna"
             MACOSX_BUNDLE_ICON_FILE "StreamSmith.icns"
         )
     else()

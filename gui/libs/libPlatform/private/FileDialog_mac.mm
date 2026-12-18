@@ -22,6 +22,9 @@ runMacOpenPanel(const std::string& initialDir, bool chooseFiles, bool chooseDire
             }
         }
 
+        if (@available(macOS 14.0, *)) {
+            [NSApp activate];
+        }
         if ([panel runModal] == NSModalResponseOK) {
             NSURL* url = [[panel URLs] firstObject];
             if (url && [url path]) {
