@@ -59,14 +59,14 @@ if [ "$OS" = "Darwin" ]; then
 
     # Include CLI executable inside the app bundle (named streamsmith-cli to avoid case-insensitive collision with StreamSmith)
     cp "${BUILD_DIR}/main/streamsmith" "${MACOS_DIR}/streamsmith-cli"
-    chmod +x "${MACOS_DIR}/StreamSmith" "${MACOS_DIR}/streamsmith-cli"
+    chmod 755 "${MACOS_DIR}/StreamSmith" "${MACOS_DIR}/streamsmith-cli"
 
     fetch_ytdlp "${MACOS_DIR}/yt-dlp"
 
     if command -v ffmpeg >/dev/null 2>&1; then
         echo "==> Bundling ffmpeg from $(which ffmpeg)..."
         cp -L "$(which ffmpeg)" "${MACOS_DIR}/ffmpeg"
-        chmod +x "${MACOS_DIR}/ffmpeg"
+        chmod 755 "${MACOS_DIR}/ffmpeg"
     else
         echo "WARNING: ffmpeg not found on PATH. Place a static ffmpeg binary in ${MACOS_DIR}/"
     fi
@@ -157,6 +157,7 @@ if [ "$OS" = "Darwin" ]; then
     bundle_macho_deps "${targets[@]}"
 
     echo "==> Re-signing StreamSmith.app..."
+    chmod -R u+w "${APP_DIR}"
     for bin in "${LIB_DIR}"/*.dylib "${MACOS_DIR}/ffmpeg" "${MACOS_DIR}/streamsmith-cli" "${MACOS_DIR}/StreamSmith"; do
         [ -f "$bin" ] && codesign --force --sign - "$bin" >/dev/null 2>&1 || true
     done
