@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 #include <filesystem>
 
 #if defined(_WIN32)
@@ -28,8 +29,20 @@
 #include "libUtils/public/Utils.h"
 
 #if defined(_WIN32)
-    #define POPEN _popen
-    #define PCLOSE _pclose
+namespace {
+std::wstring utf8ToWide(const std::string& str) {
+    if (str.empty()) {
+        return {};
+    }
+    const int needed = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), static_cast<int>(str.size()), nullptr, 0);
+    if (needed <= 0) {
+        return {};
+    }
+    std::wstring wide(static_cast<size_t>(needed), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, str.c_str(), static_cast<int>(str.size()), wide.data(), needed);
+    return wide;
+}
+} // namespace
 #else
     #define POPEN popen
     #define PCLOSE pclose
@@ -181,6 +194,104 @@ Utils::executeCommandStreaming(
     const std::string& command,
     const std::function<void(const std::string& line)>& onLine,
     bool includeStderr) {
+#if defined(_WIN32)
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.lpSecurityDescriptor = nullptr;
+    sa.bInheritHandle = TRUE;
+
+    HANDLE hRead = nullptr;
+    HANDLE hWrite = nullptr;
+    if (!CreatePipe(&hRead, &hWrite, &sa, 0)) {
+        return {-1, ""};
+    }
+    SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+
+    HANDLE hNulRead = CreateFileW(
+        L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE hNulWrite = nullptr;
+    if (!includeStderr) {
+        hNulWrite = CreateFileW(
+            L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    }
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    si.hStdInput = (hNulRead != INVALID_HANDLE_VALUE) ? hNulRead : nullptr;
+    si.hStdOutput = hWrite;
+    si.hStdError = includeStderr
+        ? hWrite
+        : ((hNulWrite != INVALID_HANDLE_VALUE) ? hNulWrite : nullptr);
+
+    std::wstring cmdLine = L"cmd.exe /s /c \"" + utf8ToWide(command) + L"\"";
+    std::vector<wchar_t> mutableCmdLine(cmdLine.begin(), cmdLine.end());
+    mutableCmdLine.push_back(L'\0');
+
+    PROCESS_INFORMATION pi{};
+    const BOOL created = CreateProcessW(
+        nullptr,
+        mutableCmdLine.data(),
+        nullptr,
+        nullptr,
+        TRUE,
+        CREATE_NO_WINDOW,
+        nullptr,
+        nullptr,
+        &si,
+        &pi);
+
+    CloseHandle(hWrite);
+    if (hNulRead != INVALID_HANDLE_VALUE) {
+        CloseHandle(hNulRead);
+    }
+    if (hNulWrite != nullptr && hNulWrite != INVALID_HANDLE_VALUE) {
+        CloseHandle(hNulWrite);
+    }
+
+    if (!created) {
+        CloseHandle(hRead);
+        return {-1, ""};
+    }
+
+    std::string output;
+    std::string pendingLine;
+    char buffer[256];
+    DWORD bytesRead = 0;
+
+    while (ReadFile(hRead, buffer, static_cast<DWORD>(sizeof(buffer) - 1), &bytesRead, nullptr) && bytesRead > 0) {
+        buffer[bytesRead] = '\0';
+        output.append(buffer, bytesRead);
+        if (onLine) {
+            for (DWORD i = 0; i < bytesRead; ++i) {
+                const char ch = buffer[i];
+                if (ch == '\n' || ch == '\r') {
+                    if (!pendingLine.empty()) {
+                        onLine(pendingLine);
+                        pendingLine.clear();
+                    }
+                } else {
+                    pendingLine += ch;
+                }
+            }
+        }
+    }
+
+    if (onLine && !pendingLine.empty()) {
+        onLine(pendingLine);
+    }
+
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exitCode = static_cast<DWORD>(-1);
+    GetExitCodeProcess(pi.hProcess, &exitCode);
+
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    CloseHandle(hRead);
+
+    return {static_cast<int>(exitCode), output};
+#else
     const std::string effectiveCmd = includeStderr ? (command + " 2>&1") : command;
     std::string output;
     std::string pendingLine;
@@ -212,12 +323,9 @@ Utils::executeCommandStreaming(
     }
 
     int rawStatus = PCLOSE(pipe);
-#if defined(_WIN32)
-    int exitCode = rawStatus;
-#else
     int exitCode = (rawStatus == -1) ? -1 : (WIFEXITED(rawStatus) ? WEXITSTATUS(rawStatus) : -1);
-#endif
     return {exitCode, output};
+#endif
 }
 
 std::pair<int, std::string> 
