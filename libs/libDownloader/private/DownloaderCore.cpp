@@ -13,6 +13,93 @@
 
 using json = nlohmann::json;
 
+namespace {
+std::string getJsonString(const json& obj, const char* key, const std::string& fallback = "") {
+    if (!obj.is_object() || !obj.contains(key)) {
+        return fallback;
+    }
+    const auto& value = obj[key];
+    if (value.is_string()) {
+        return value.get<std::string>();
+    }
+    return fallback;
+}
+
+int getJsonInt(const json& obj, const char* key, int fallback = 0) {
+    if (!obj.is_object() || !obj.contains(key)) {
+        return fallback;
+    }
+    const auto& value = obj[key];
+    if (value.is_number_integer() || value.is_number_unsigned()) {
+        return value.get<int>();
+    }
+    if (value.is_number_float()) {
+        return static_cast<int>(value.get<double>());
+    }
+    return fallback;
+}
+
+int64_t getJsonInt64(const json& obj, const char* key, int64_t fallback = 0) {
+    if (!obj.is_object() || !obj.contains(key)) {
+        return fallback;
+    }
+    const auto& value = obj[key];
+    if (value.is_number_integer() || value.is_number_unsigned()) {
+        return value.get<int64_t>();
+    }
+    if (value.is_number_float()) {
+        return static_cast<int64_t>(value.get<double>());
+    }
+    return fallback;
+}
+
+double getJsonDouble(const json& obj, const char* key, double fallback = 0.0) {
+    if (!obj.is_object() || !obj.contains(key)) {
+        return fallback;
+    }
+    const auto& value = obj[key];
+    if (value.is_number()) {
+        return value.get<double>();
+    }
+    return fallback;
+}
+
+std::string toLowerCopy(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return value;
+}
+
+bool isAudioOnlyExtension(const std::string& ext) {
+    const std::string lower = toLowerCopy(ext);
+    return lower == "mp3" || lower == "m4a" || lower == "aac" ||
+           lower == "opus" || lower == "ogg" || lower == "oga" ||
+           lower == "wav" || lower == "flac" || lower == "wma";
+}
+
+std::string extractErrorLine(const std::string& output) {
+    std::string lastError;
+    std::string lastLine;
+    size_t start = 0;
+    while (start < output.size()) {
+        size_t end = output.find_first_of("\r\n", start);
+        if (end == std::string::npos) {
+            end = output.size();
+        }
+        std::string line = output.substr(start, end - start);
+        if (!line.empty()) {
+            lastLine = line;
+            if (line.find("ERROR:") != std::string::npos) {
+                lastError = line;
+            }
+        }
+        start = end + 1;
+    }
+    return lastError.empty() ? lastLine : lastError;
+}
+} // namespace
+
 std::string
 DownloaderCoreTypes::StreamInfo::getSize() const {
     return Utils::formatBytes(sizeBytes);
@@ -55,22 +142,57 @@ DownloaderCore::analyzeUrl(const std::string& url) {
         " --socket-timeout 15"
         " --no-playlist";
 
-    auto [exitCode, jsonOutput] = Utils::executeCommand(baseCommand + " --impersonate firefox " + quotedUrl);
+    auto [exitCode, jsonOutput] = Utils::executeCommandStreaming(
+        baseCommand + " " + quotedUrl, {}, true);
+    std::string firstError;
     if (exitCode == 0 && !jsonOutput.empty()) {
-        result.usedImpersonate = true;
+        result.usedImpersonate = false;
     } else {
-        std::tie(exitCode, jsonOutput) = Utils::executeCommand(baseCommand + " " + quotedUrl);
+        firstError = extractErrorLine(jsonOutput);
+        std::tie(exitCode, jsonOutput) = Utils::executeCommandStreaming(
+            baseCommand + " --impersonate firefox " + quotedUrl, {}, true);
+        if (exitCode == 0 && !jsonOutput.empty()) {
+            result.usedImpersonate = true;
+        }
     }
 
     if (exitCode != 0 || jsonOutput.empty()) {
-        result.errorMessage = "Unable to extract media information from URL.";
+        const std::string detail = extractErrorLine(jsonOutput);
+        if (!detail.empty()) {
+            result.errorMessage = detail;
+        } else if (!firstError.empty()) {
+            result.errorMessage = firstError;
+        } else {
+            result.errorMessage = "Unable to extract media information from URL.";
+        }
         return result;
     }
 
     try {
-        json parsedData = json::parse(jsonOutput);
+        const size_t jsonStart = jsonOutput.find('{');
+        if (jsonStart == std::string::npos) {
+            result.errorMessage = "Failed to parse media metadata from yt-dlp.";
+            return result;
+        }
+        json parsedData = json::parse(jsonOutput.substr(jsonStart));
 
-        if (!parsedData.contains("formats") || !parsedData["formats"].is_array()) {
+        std::vector<const json*> formatsToInspect;
+        bool usingTopLevelFallback = false;
+        if (parsedData.contains("formats") && parsedData["formats"].is_array() &&
+            !parsedData["formats"].empty()) {
+            formatsToInspect.reserve(parsedData["formats"].size());
+            for (const auto& fmt : parsedData["formats"]) {
+                if (fmt.is_object()) {
+                    formatsToInspect.push_back(&fmt);
+                }
+            }
+        } else if (parsedData.is_object() &&
+                   (parsedData.contains("format_id") || parsedData.contains("url"))) {
+            formatsToInspect.push_back(&parsedData);
+            usingTopLevelFallback = true;
+        }
+
+        if (formatsToInspect.empty()) {
             result.errorMessage = "No downloadable formats found in media metadata.";
             return result;
         }
@@ -78,51 +200,74 @@ DownloaderCore::analyzeUrl(const std::string& url) {
         std::vector<StreamInfo> muxedAudioFallback;
         size_t uniqueID = 1;
 
-        for (const auto& fmt : parsedData["formats"]) {
-            std::string formatId = fmt.value("format_id", "");
+        for (const json* fmtPtr : formatsToInspect) {
+            const json& fmt = *fmtPtr;
+            std::string ext = getJsonString(fmt, "ext", "N/A");
+            std::string formatId = getJsonString(fmt, "format_id", "");
             if (formatId.empty()) {
-                continue;
+                if (usingTopLevelFallback) {
+                    formatId = (ext != "N/A" && !ext.empty()) ? ext : "best";
+                } else {
+                    continue;
+                }
             }
-            std::string ext = fmt.value("ext", "N/A");
-            std::string vcodec = fmt.value("vcodec", "none");
-            std::string acodec = fmt.value("acodec", "none");
+            const std::string vcodec = getJsonString(fmt, "vcodec", "");
+            const std::string acodec = getJsonString(fmt, "acodec", "");
 
-            int64_t sizeBytes = 0;
-            if (fmt.contains("filesize") && !fmt["filesize"].is_null()) {
-                sizeBytes = fmt["filesize"].get<int64_t>();
-            } else if (fmt.contains("filesize_approx") && !fmt["filesize_approx"].is_null()) {
-                sizeBytes = fmt["filesize_approx"].get<int64_t>();
+            int64_t sizeBytes = getJsonInt64(fmt, "filesize", 0);
+            if (sizeBytes <= 0) {
+                sizeBytes = getJsonInt64(fmt, "filesize_approx", 0);
             }
 
-            if (vcodec != "none") {
+            bool hasVideo = (!vcodec.empty() && vcodec != "none");
+            bool hasAudio = (!acodec.empty() && acodec != "none");
+            bool unknownGeneric = false;
+
+            if (!hasVideo && !hasAudio) {
+                if (vcodec.empty() && acodec.empty()) {
+                    // Direct links from yt-dlp's generic extractor often omit or null out codecs.
+                    if (isAudioOnlyExtension(ext)) {
+                        hasAudio = true;
+                    } else {
+                        hasVideo = true;
+                        unknownGeneric = true;
+                    }
+                } else if (vcodec.empty() && acodec == "none") {
+                    hasVideo = true;
+                } else if (acodec.empty() && vcodec == "none") {
+                    hasAudio = true;
+                }
+            }
+
+            if (hasVideo) {
                 StreamInfo vInfo;
                 vInfo.id = uniqueID;
                 vInfo.formatID = formatId;
                 vInfo.extension = ext;
                 vInfo.sizeBytes = sizeBytes;
-                vInfo.height = fmt.value("height", 0);
-                vInfo.bitRate = static_cast<int>(fmt.value("tbr", 0.0));
+                vInfo.height = getJsonInt(fmt, "height", 0);
+                vInfo.bitRate = static_cast<int>(getJsonDouble(fmt, "tbr", 0.0));
                 vInfo.resolutionOrBitRate = (vInfo.height > 0)
                     ? std::to_string(vInfo.height) + "p"
-                    : fmt.value("format_note", "N/A");
+                    : getJsonString(fmt, "format_note", "N/A");
                 result.videoFormats.push_back(std::move(vInfo));
             }
 
-            if (acodec != "none") {
+            if (hasAudio || unknownGeneric) {
                 StreamInfo aInfo;
                 aInfo.id = uniqueID;
                 aInfo.formatID = formatId;
                 aInfo.extension = ext;
                 aInfo.sizeBytes = sizeBytes;
 
-                int abr = static_cast<int>(fmt.value("abr", 0.0));
+                int abr = static_cast<int>(getJsonDouble(fmt, "abr", 0.0));
                 if (abr == 0) {
-                    abr = static_cast<int>(fmt.value("tbr", 0.0));
+                    abr = static_cast<int>(getJsonDouble(fmt, "tbr", 0.0));
                 }
                 aInfo.bitRate = abr;
                 aInfo.resolutionOrBitRate = std::to_string(abr) + " kbps";
 
-                if (vcodec == "none") {
+                if (hasAudio && !hasVideo) {
                     result.audioFormats.push_back(std::move(aInfo));
                 } else {
                     muxedAudioFallback.push_back(std::move(aInfo));
@@ -140,9 +285,7 @@ DownloaderCore::analyzeUrl(const std::string& url) {
             return result;
         }
 
-        if (parsedData.contains("title") && parsedData["title"].is_string()) {
-            result.title = parsedData["title"].get<std::string>();
-        }
+        result.title = getJsonString(parsedData, "title", "");
         if (result.title.empty()) {
             result.title = url;
         }
